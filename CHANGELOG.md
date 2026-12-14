@@ -9,6 +9,33 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.4.3] - 2026-12-14
+
+### Added
+- **`mimo_models` MCP 工具**。mimo 的 `settings.refreshModels` 早就可用（能返回
+  3 个模型），但 MCP 面从未注册对应工具 —— 面板上能拉模型，智能体却完全不知道
+  有这个能力。现在补齐，数据源与面板同源。
+
+### Added（新闸门）
+- `tests/keystone/mcp-tool-surface.test.mjs`：跨形态一致性检查。
+
+  面板（preset/动态）和 MCP 是两条**独立的暴露路径**：前者靠 `meta.fields` 的
+  refresh 按钮，后者靠 `mcp/providers/<id>.mjs` 的 toolList。实现了能力只覆盖
+  其中一条时，另一条形态的用户看不见它 —— mimo 就是这样漏了一个版本。
+
+  断言内容：
+  - 每个 MCP 面必须有 `<id>_run/_continue/_status` 三件套
+  - 有 `refreshModels` 就必须有对应的模型清单入口（agy 由 `agy_quota` 覆盖，
+    因为它的模型池带 remaining %，比单纯清单更有用）
+  - 模型/额度清单工具不得有必填参数
+  - 每个工具的 description 至少 20 字符（工具面是给智能体看的，
+    描述太短它无法判断何时该用）
+  - `call()` 对未知工具返回错误文本而非抛异常（服务器会 `String()` 返回值，
+    抛异常会变成整条 RPC 失败，客户端只看到「内部错误」）
+
+### 测试
+735 tests / 732 pass / 0 fail / 3 skip。
+
 ## [0.4.2] - 2026-12-14
 
 ### Fixed（设置项静默失效）

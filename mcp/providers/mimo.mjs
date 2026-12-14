@@ -181,20 +181,48 @@ export function tools(env) {
   const run = { name: provider.tools.run.name, description: provider.tools.run.description, inputSchema: stripBackground(provider.tools.run.inputSchema) }
   const cont = { name: provider.tools.continue.name, description: provider.tools.continue.description, inputSchema: stripBackground(provider.tools.continue.inputSchema) }
   const status = { name: provider.tools.status.name, description: provider.tools.status.description, inputSchema: provider.tools.status.inputSchema }
-  const settings = provider.extraTools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))[0]
-  return [run, cont, status, settings]
-}
+    const settings = provider.extraTools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))[0]
+    // mimo_models：列出本机 mimo 已配置的模型。
+    //
+    // 数据源与面板「拉取可用模型」同源（providers/mimo.mjs 的 settings.refreshModels），
+    // 避免工具面与面板给出两份不同的清单。mimo 的模型来自它自己的配置，不是静态表。
+    const models = {
+      name: 'mimo_models',
+      description: 'List the models configured for the local mimo CLI (read from its own config, ' +
+        'same source as the settings panel refresh). Returns an error explaining what to do when ' +
+        'mimo is not configured yet.',
+      inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {} }
+    }
+    return [run, cont, status, settings, models]
+  }
 
 export async function call(name, args, io) {
   if (io) lastIo = io
   const a = args || {}
 
-  if (name === 'mimo_settings') {
-    const v = await provider.extraTools[0].logic(a, null)
-    return provider.extraTools[0].render(v)[0].text
-  }
+    if (name === 'mimo_settings') {
+      const v = await provider.extraTools[0].logic(a, null)
+      return provider.extraTools[0].render(v)[0].text
+    }
 
-  if (name === 'mimo_status') {
+    if (name === 'mimo_models') {
+      // 与面板同源：直接调 provider 的 refreshModels，不另写解析逻辑。
+      const fn = provider.settings && provider.settings.refreshModels
+      if (typeof fn !== 'function') return 'mimo error: provider does not implement settings.refreshModels'
+      let r
+      try { r = await fn({}, process.env) } catch (e) { return 'mimo error: ' + String(e && e.message || e) }
+      if (!r || !r.ok) {
+        return 'mimo models unavailable: ' + String((r && r.error) || 'unknown') +
+          '\n\n提示：先在终端运行一次 mimo 完成登录/配置模型。'
+      }
+      const ids = Array.isArray(r.ids) ? r.ids : []
+      const labels = (r && r.labels) || {}
+      const lines = ['mimo models (' + ids.length + ' 个，来源 ' + (r.source || '?') + ')']
+      for (const id of ids) lines.push('  ' + (labels[id] || id))
+      return lines.join('\n')
+    }
+
+    if (name === 'mimo_status') {
     const snap = await provider.statusToolLogic(a)
     return renderStatus(snap, provider)[0].text
   }

@@ -43,9 +43,11 @@ test('meta 契约形态', () => {
   assert.match(meta.version, /^\d+\.\d+\.\d+/, 'meta.version follows the package version')
 })
 
-test('tools(env) 覆盖描述符三件套 + mimo_settings，schema 合法，check() 通过', () => {
-  const ts = tools(process.env)
-  assert.deepEqual(ts.map((t) => t.name), ['mimo_run', 'mimo_continue', 'mimo_status', 'mimo_settings'])
+  test('tools(env) 覆盖描述符三件套 + mimo_settings + mimo_models，schema 合法，check() 通过', () => {
+    const ts = tools(process.env)
+    // mimo_models 是 0.4.3 补上的：provider 早就有 refreshModels（能返回 3 个模型），
+    // 但 MCP 面从未注册这个工具 —— 面板能拉模型、智能体却不知道有这个能力。
+    assert.deepEqual(ts.map((t) => t.name), ['mimo_run', 'mimo_continue', 'mimo_status', 'mimo_settings', 'mimo_models'])
   for (const t of ts) {
     assert.equal(t.inputSchema.type, 'object')
     assert.ok(t.description.length > 20)
