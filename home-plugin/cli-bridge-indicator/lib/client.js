@@ -63,12 +63,43 @@ window.__ModuleLoader__.load({
       ".clb-pop-mono{font-family:Consolas,Menlo,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}.clb-pop-line{padding:1px 0}",
       ".clb-pop-cur{background:rgba(59,130,246,.12);border-radius:4px;padding:3px 6px;margin:4px 0}.clb-pop-empty{color:var(--dsw-alias-label-secondary);padding:4px 0}",
       // ── 设置面板 ──────────────────────────────────────────────────────────
-      ".clbs-root{display:flex;flex-direction:column;gap:16px;max-width:720px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary)}.clbs-h{font-size:14px;font-weight:600}",
+      // 两栏布局需要更宽的画布：旧的 720px 上限会把右栏压成窄条（v2 布局后实测）。
+      ".clbs-root{display:flex;flex-direction:column;gap:14px;max-width:960px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary)}.clbs-h{font-size:14px;font-weight:600}",
       ".clbs-sub{color:var(--dsw-alias-label-secondary);font-size:12px;margin-top:2px}.clbs-card{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:12px 14px}",
-      ".clbs-card-h{font-weight:600;font-size:13px;margin-bottom:10px}.clbs-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:10px}",
-      ".clbs-tab{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;border-radius:13px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;font-family:inherit}.clbs-tab:hover{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l2)}",
-      ".clbs-tab-on{background:var(--dsw-static-blue-500,#3b82f6);border-color:var(--dsw-static-blue-500,#3b82f6);color:#fff;font-weight:600}.clbs-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-static-green-500,#22c55e);flex:none}",
-      ".clbs-tab-dot-off{background:var(--dsw-alias-label-tertiary,var(--dsw-alias-border-l2))}.clbs-tab-rank{font-size:10px;opacity:.8}",
+      ".clbs-card-h{font-weight:600;font-size:13px;margin-bottom:10px}",
+      // ── v2 布局（docs/design/cli-bridge-panel-v2.html）：左 rail + 右详情 ──────
+      // 与设计稿的唯一差别：配色一律走 DSH 主题变量（--dsw-alias-*），不硬编码深色，
+      // 否则浅色主题下整块面板会变成深色孤岛。rail 一栏同时承担「切换 CLI」「勾选启停」
+      // 「优先级名次」「最近派发状态」四件事，因此不再需要横向标签页。
+      ".clbv-wrap{display:grid;grid-template-columns:216px minmax(0,1fr);gap:14px;align-items:start}",
+      ".clbv-rail{display:flex;flex-direction:column;gap:2px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:8px;background:var(--dsw-alias-bg-layer-1)}",
+      ".clbv-rail-h{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace}",
+      ".clbv-rail-h b{color:var(--dsw-static-green-500,#22c55e);font-weight:600;letter-spacing:0}",
+      ".clbv-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 8px;border-radius:7px;border:1px solid transparent;cursor:pointer;transition:background .14s,border-color .14s}",
+      ".clbv-item:hover{background:var(--dsw-alias-bg-layer-2)}",
+      ".clbv-item-on{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.30)}",
+      ".clbv-item-off{opacity:.45}.clbv-item-off .clbv-name{text-decoration:line-through}",
+      ".clbv-box{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--dsw-alias-border-l2);display:grid;place-items:center;flex:none;box-sizing:border-box}",
+      ".clbv-item:not(.clbv-item-off) .clbv-box{background:var(--dsw-static-green-500,#22c55e);border-color:var(--dsw-static-green-500,#22c55e)}",
+      ".clbv-item:not(.clbv-item-off) .clbv-box::after{content:'';width:4px;height:7px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translate(-.5px,-.5px)}",
+      ".clbv-mid{min-width:0;overflow:hidden}",
+      ".clbv-name{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".clbv-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-label-tertiary,var(--dsw-alias-border-l2))}",
+      ".clbv-dot-ok{background:var(--dsw-static-green-500,#22c55e)}.clbv-dot-run{background:var(--dsw-static-blue-500,#3b82f6);animation:clb-pulse 1.2s ease-in-out infinite}",
+      ".clbv-dot-fail{background:var(--dsw-alias-state-error-primary)}.clbv-dot-warn{background:var(--dsw-alias-state-warn-primary)}",
+      ".clbv-sub{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}",
+      ".clbv-rank{display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;font-size:10px;font-weight:600;box-sizing:border-box;background:rgba(59,130,246,.16);color:var(--dsw-static-blue-500,#3b82f6)}",
+      ".clbv-rank-off{background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));border:1px dashed var(--dsw-alias-border-l1)}",
+      ".clbv-main{min-width:0;display:flex;flex-direction:column;gap:12px}",
+      ".clbv-matrix{width:100%;border-collapse:collapse;font-size:12px}",
+      ".clbv-matrix th{text-align:left;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));padding:0 8px 7px;font-weight:400;font-family:Consolas,Menlo,monospace}",
+      ".clbv-matrix td{padding:7px 8px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-primary)}",
+      ".clbv-matrix td:first-child{color:var(--dsw-alias-label-secondary)}",
+      ".clbv-y{color:var(--dsw-static-green-500,#22c55e);font-family:Consolas,Menlo,monospace}",
+      ".clbv-p{color:var(--dsw-alias-state-warn-primary);font-family:Consolas,Menlo,monospace}",
+      ".clbv-n{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace}",
+      ".clbv-item-sel{outline:1px solid var(--dsw-alias-border-brand,var(--dsw-static-blue-500,#3b82f6));outline-offset:-1px}",
+      ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
 
       ".clbs-card-off{opacity:.62}.clbs-card-hrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}",
       ".clbs-card-t{font-weight:600;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clbs-chip{display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}",
@@ -398,7 +429,15 @@ window.__ModuleLoader__.load({
       const rank = props.on && props.rank ? react.createElement("span", { className: "clbs-chip clbs-chip-rank", title: props.zh ? "调用优先级" : "call priority" }, "#" + props.rank) : null;
       return react.createElement("div", { className: "clbs-card" + (props.on ? "" : " clbs-card-off") },
         react.createElement("div", { className: "clbs-card-hrow" },
-          react.createElement("span", { className: "clbs-card-t" }, meta.label + (view.meta && view.meta.titleSuffix ? " · " + view.meta.titleSuffix : "")),
+          // 标题只在 suffix 与 label **不同**时才拼后缀：agy 的 titleSuffix 就是 "AGY"，
+          // 无条件拼接会渲染成「AGY · AGY」（v2 两栏后实测到的重复）。
+          react.createElement("span", { className: "clbs-card-t" },
+            (function () {
+              const suffix = view.meta && view.meta.titleSuffix ? String(view.meta.titleSuffix) : "";
+              if (!suffix) return meta.label;
+              if (suffix.toLowerCase() === String(meta.label).toLowerCase()) return meta.label;
+              return meta.label + " · " + suffix;
+            })()),
           rank, chip),
         fields.length ? react.createElement("div", { className: "clbs-grid" },
           fields.map(function (f) {
@@ -410,11 +449,42 @@ window.__ModuleLoader__.load({
               }));
           })) : react.createElement("div", { className: "clbs-note" }, "（无可配置项）"),
         (!props.on) ? react.createElement("div", { className: "clbs-note", style: { marginTop: "8px" } },
-          props.zh ? "此 CLI 已在「调度」卡停用：三形态不会注册它的工具/政策段。下方偏好仍会保存并在重新启用后生效。"
+            props.zh ? "此 CLI 已在「调度」卡停用：三形态不会注册它的工具/政策段。下方偏好仍会保存并在重新启用后生效。"
                    : "Disabled in the dispatch card: no tools/policy will register. Preferences below are still saved.") : null,
         (view.diagnosis) ? react.createElement("div", { className: "clbs-diag" },
           react.createElement("div", { className: "clbs-diag-h" }, "诊断"),
           react.createElement("div", { style: { padding: "7px 10px", fontSize: "12px" } }, view.diagnosis)) : null);
+    }
+
+    // v2「三形态生效面」矩阵（docs/design/cli-bridge-panel-v2.html）：
+    // 把「为什么改了设置却没生效」这个最高频困惑直接画在界面上 —— 每种形态的工具注册、
+    // 策略段与生效时机一目了然。文案由 provider meta 不可得的事实构成，不依赖额外后端字段。
+    function MatrixCard(props) {
+      const zh = props.zh;
+      const rows = [
+        { k: zh ? "Agent Preset" : "Agent Preset", reg: "✓", pol: "✓", when: zh ? "下次会话装配" : "next session" },
+        { k: zh ? "动态宿主" : "Dynamic host", reg: "✓", pol: "✓", when: zh ? "下次会话装配" : "next session" },
+        { k: zh ? "MCP server" : "MCP server", reg: "◐", pol: "✓", when: zh ? "子进程重启后刷新" : "restart subprocess" }
+      ];
+      return react.createElement("div", { className: "clbs-card" },
+        react.createElement("div", { className: "clbs-card-h" }, zh ? "三形态生效面" : "Where changes apply"),
+        react.createElement("table", { className: "clbv-matrix" },
+          react.createElement("tbody", null,
+            react.createElement("tr", null,
+              react.createElement("th", null, zh ? "形态" : "form"),
+              react.createElement("th", null, zh ? "工具注册" : "tools"),
+              react.createElement("th", null, zh ? "策略段" : "policy"),
+              react.createElement("th", null, zh ? "生效时机" : "timing")),
+            rows.map(function (r, i) {
+              return react.createElement("tr", { key: "m" + i },
+                react.createElement("td", null, r.k),
+                react.createElement("td", { className: r.reg === "✓" ? "clbv-y" : "clbv-p" }, r.reg),
+                react.createElement("td", { className: "clbv-y" }, r.pol),
+                react.createElement("td", { className: "clbv-n" }, r.when));
+            }))),
+        react.createElement("div", { className: "clbv-hint" }, zh
+          ? "停用一个 CLI，三形态都不会再注册它的工具与策略段；预设也不再出现在目录里。MCP 工具面需重启子进程后刷新。"
+          : "Disabling a CLI stops all three forms from registering its tools; the preset disappears too. MCP tool surfaces refresh after a subprocess restart."));
     }
 
     function SettingsPanel() {
@@ -533,36 +603,75 @@ window.__ModuleLoader__.load({
         for (const id in byId) if (!ordered.some(function (m) { return m.id === id; })) ordered.push(byId[id]);
         return ordered;
       })();
-      // 横向标签页模式（0.2.2）：一排名字点击切换，页面永远只有一屏高度；
-      // 未来加第 4、5 个 CLI 只是多一个 tab（tabs 容器 flex-wrap 自动换行），
-      // 不再纵向堆叠。首排「总设置」= 调度（启用数量 + 优先级），其余 = 各 CLI 偏好。
-      const tabs = [react.createElement("button", {
-        key: "global", type: "button", className: "clbs-tab" + (tab === "global" ? " clbs-tab-on" : ""),
+      // v2 两栏布局（docs/design/cli-bridge-panel-v2.html）：左 rail 一栏同时承担
+      // 「切换 CLI / 勾选启停 / 优先级名次 / 当前模型」四件事，右栏只渲染**一张**卡，
+      // 因此页长不随 CLI 数量增长（与旧横向标签页同一不变式，交互从「点 tab」变成
+      // 「点列表行」，并让启用状态与名次在切换前就可见）。
+      // 调度不支持（旧宿主）时 rail 的勾选与 ↑↓ 一律禁用，绝不假成功。
+      const railSupported = !!(view && view.scheduling);
+      const tabs = [react.createElement("div", {
+        key: "global",
+        className: "clbv-item" + (tab === "global" ? " clbv-item-on" : ""),
+        role: "button", tabIndex: 0,
+        title: zh ? "总设置：调度与执行保护" : "Global settings",
         onClick: function () { setTab("global"); }
-      }, zh ? "总设置" : "Global")];
+      },
+        react.createElement("span", { className: "clbv-box", style: { visibility: "hidden" } }),
+        react.createElement("span", { className: "clbv-mid" },
+          react.createElement("span", { className: "clbv-name" }, zh ? "总设置" : "Global"),
+          react.createElement("span", { className: "clbv-sub" }, (zh ? "调度 · " : "dispatch · ") + disp.enabled.length + "/" + disp.ord.length)),
+        react.createElement("span", { className: "clbv-rank clbv-rank-off" }, "\u2699"))];
       for (const meta of orderedMeta) {
         const on = disp.enabled.indexOf(meta.id) >= 0;
         const hasView = !!(view.providers && view.providers[meta.id] && view.providers[meta.id].present);
         if (!hasView) continue;
-        tabs.push(react.createElement("button", {
-          key: meta.id, type: "button", className: "clbs-tab" + (tab === meta.id ? " clbs-tab-on" : ""),
+        const fm = form[meta.id] || {};
+        // 副标题只陈述**已配置**的事实（模型名/后端），不伪造运行状态 —— 实时灯在标题栏，
+        // 这里画假绿点会与真实状态冲突（历史事故：陈旧状态把灯画错颜色）。
+        const subBits = [];
+        if (fm.defaultModel) subBits.push(String(fm.defaultModel));
+        else if (fm.preferredBackend) subBits.push(String(fm.preferredBackend));
+        if (fm.backupModels) subBits.push((zh ? "备 " : "bak ") + String(fm.backupModels).split(",").filter(Boolean).length);
+        tabs.push(react.createElement("div", {
+          key: meta.id,
+          className: "clbv-item" + (on ? " clbv-item-on" : " clbv-item-off") + (tab === meta.id ? " clbv-item-sel" : ""),
+          role: "button", tabIndex: 0,
           title: (on ? (zh ? "已启用" : "enabled") : zh ? "未启用" : "disabled") + (on && rankOf[meta.id] ? " · " + (zh ? "优先级" : "priority") + " #" + rankOf[meta.id] : ""),
           onClick: function () { setTab(meta.id); }
         },
-          react.createElement("span", { className: "clbs-tab-dot" + (on ? "" : " clbs-tab-dot-off") }),
-          (dispLabels && dispLabels[meta.id]) || meta.label,
-          on && rankOf[meta.id] ? react.createElement("span", { className: "clbs-tab-rank" }, "#" + rankOf[meta.id]) : null));
+          react.createElement("span", {
+            className: "clbv-box",
+            title: railSupported ? (zh ? "勾选启用 / 停用" : "enable / disable") : (zh ? "当前宿主不支持调度" : "host does not support scheduling"),
+            onClick: function (e) { e.stopPropagation(); if (railSupported) dispToggle(meta.id); }
+          }),
+          react.createElement("span", { className: "clbv-mid" },
+            react.createElement("span", { className: "clbv-name" }, (dispLabels && dispLabels[meta.id]) || meta.label),
+            react.createElement("span", { className: "clbv-sub" }, subBits.length ? subBits.join(" · ") : (zh ? "未配置模型" : "no model"))),
+          on && rankOf[meta.id]
+            ? react.createElement("span", { className: "clbv-rank" }, "#" + rankOf[meta.id])
+            : react.createElement("span", { className: "clbv-rank clbv-rank-off" }, "\u2014")));
       }
       const activeMeta = (function () { for (const m of orderedMeta) if (m.id === tab) return m; return null; })();
       const activeOn = tab !== "global" && disp.enabled.indexOf(tab) >= 0;
       return react.createElement("div", { className: "clbs-root" },
         react.createElement("div", null,
           react.createElement("div", { className: "clbs-h" }, "CLI Bridge"),
-          react.createElement("div", { className: "clbs-sub" }, "AGY / CodeBuddy / MiMo 三条 CLI 桥接的派发偏好。保存后对各自的 preset、动态插件与 MCP 三种形态即时生效。")),
-        react.createElement("div", { className: "clbs-tabs" }, tabs),
-        tab === "global"
-          ? react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) })
-          : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
+          react.createElement("div", { className: "clbs-sub" }, zh
+            ? "本机 " + disp.ord.length + " 条 CLI 桥接的派发偏好。保存后对各自的 preset、动态插件与 MCP 三种形态生效。"
+            : disp.ord.length + " local CLI bridges. Changes apply to the preset, dynamic-host and MCP forms.")),
+        !railSupported ? react.createElement("div", { className: "clbs-msg clbs-msg-err" },
+          zh ? "当前运行的宿主尚不支持调度：启用/优先级控件已禁用。请重启 DSH 后重新打开设置。" : "The running host does not support scheduling; enable/priority controls are disabled.") : null,
+        react.createElement("div", { className: "clbv-wrap" },
+          react.createElement("div", { className: "clbv-rail" },
+            react.createElement("div", { className: "clbv-rail-h" },
+              react.createElement("span", null, zh ? "调度 · 启用与优先级" : "dispatch · enable & priority"),
+              react.createElement("b", null, disp.enabled.length + " / " + disp.ord.length)),
+            tabs),
+          react.createElement("div", { className: "clbv-main" },
+            tab === "global"
+              ? react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) })
+              : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
+            activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
         react.createElement("div", { className: "clbs-actions" },
           react.createElement("button", { className: "clbs-btn", type: "button", onClick: save, disabled: loading }, loading ? "保存中…" : "保存全部"),
           react.createElement("button", { className: "clbs-btn clbs-btn-ghost", type: "button", onClick: function () { setClears({}); reload(); } }, "重载"),

@@ -48,8 +48,18 @@ Invoke-WebRequest "$env:DSH_WEB_URL/cli-bridge/status"   -UseBasicParsing | Sele
 Invoke-WebRequest "$env:DSH_WEB_URL/cli-bridge/settings" -UseBasicParsing | Select-Object -Expand Content
 ```
 
-设置面板：DSH「设置 → CLI Bridge 桥接」→ 横向标签 `总设置 | AGY | CB | MIMO | OPENCODE`。
-「总设置」= 调度（勾选启用 + `↑↓` 优先级），其余 = 各 CLI 偏好与诊断。
+设置面板（**v2 两栏**）：DSH「设置 → CLI Bridge 桥接」→ 左 rail 列出全部 CLI
+（勾选框直接启停、`#N` 名次即优先级、副标题显示已配置的模型），右栏渲染选中项的偏好卡
+与「三形态生效面」矩阵。「总设置」行 = 调度卡。页长不随 CLI 数量增长。
+设计与视觉验收见 **[docs/design/README.md](design/README.md)**。
+
+**改完面板怎么快速看效果**（不必发布 npm + 重装 + 重启）：
+```powershell
+npm i --no-save react react-dom     # 仅开发期；仓库本身零运行时依赖
+node scripts/preview-panel.mjs      # 内联真实 client.js + react → 单个自包含 HTML
+node scripts/serve-design.mjs       # http://127.0.0.1:8931/
+```
+可切暗/亮主题、切 provider。⚠️ 结论性验收仍以真实 DSH 为准（宿主变量是 mock 的）。
 
 **改代码后如何让本机生效（必读，最容易踩）**：
 本机 profile 装的是 **npm registry 上的包**，不是本地仓库！改了本地代码后必须：
@@ -70,7 +80,7 @@ Invoke-WebRequest "$env:DSH_WEB_URL/cli-bridge/settings" -UseBasicParsing | Sele
 | `home-plugin/cli-bridge-indicator/lib/index.mjs` | 宿主半：状态机 + HTTP 路由 + 收集器 + 门禁 + **TTL（含 `PROJECT_DONE_TTL_MS`）** | keystone |
 | `…/lib/settings.mjs` | 设置读写/掩码/旧文件迁移/`_scheduling` 区 | keystone |
 | `…/lib/preset-declarations.mjs` | 声明制注册四个 preset（恒注册，顺序按优先级） | keystone |
-| `…/lib/client.js` | 浏览器半：pill / 弹窗 / 设置标签页（**红线：load id ≡ 包名**） | keystone |
+| `…/lib/client.js` | 浏览器半：pill / 弹窗 / **v2 两栏设置面板**（**红线：load id ≡ 包名**） | keystone |
 | `preset/<dir>/` | preset 形态（`plugin-list.mjs` 是唯一权威源 + 生成物 `*.yml`） | 生成物入库 |
 | `dynamic/<id>.host.{js,template.mjs}` | 动态沙箱宿主（模板 → 生成物） | 生成物入库 |
 | `mcp/cli-bridge-mcp.mjs` + `mcp/providers/<id>.mjs` | 统一 MCP server（一个 server 暴露四家） | keystone |
@@ -85,7 +95,8 @@ Invoke-WebRequest "$env:DSH_WEB_URL/cli-bridge/settings" -UseBasicParsing | Sele
 
 1. **client 注册 id ≡ 包名**：`lib/client.js` 的 `window.__ModuleLoader__.load({ id: "@luchenglong/cli-bridge" })`
    逐字不变。不等 → client combo 加载失败 → **整屏插件页崩溃**（agy v1.6.1 / codebuddy v1.1.8 事故）。
-   `verify.mjs` + `tests/keystone/client-id.test.mjs` + `client-ui-surface.test.mjs` 三重机器锁。
+`verify.mjs` + `tests/keystone/client-id.test.mjs` + `client-ui-surface.test.mjs` +
+`client-render.test.mjs` 四重机器锁（最后一重是**真渲染**，抓「用了没定义 → 白屏」）。
 2. **对外语义 verbatim**：工具名 `<id>_run/_continue/_status`、入参 schema、preset id
    （`cordis-agy` / `codebuddy-first` / `cordis-mimo`）、POLICY 文案（如 codebuddy `POLICY_TEXT` 6970B）。
    要改 = 大版本 + `docs/MIGRATION.md` 补条目。
@@ -267,7 +278,10 @@ npm whoami          # 应输出 luchenglong
 
 | 症状 | 原因 | 处置 |
 | --- | --- | --- |
-| 设置面板白屏 / 整个插件页崩 | client.js 引用了未声明标识符，或 load id ≠ 包名 | 跑 `tests/keystone/client-ui-surface.test.mjs`（含标识符扫描）与 `client-id.test.mjs` |
+| 设置面板白屏 / 整个插件页崩 | client.js 引用了未声明标识符，或 load id ≠ 包名 | 跑 `client-render.test.mjs`（**真渲染**，直接给出抛错栈）+ `client-ui-surface.test.mjs` + `client-id.test.mjs`；或 `node scripts/preview-panel.mjs` 在浏览器里看真栈 |
+| 面板布局被压成窄条 / 右栏挤在一起 | `.clbs-root` 的 `max-width` 是单栏时代的旧值 | v2 起为 960px，并有「宽度 ≥ 800」机器断言（`client-render.test.mjs`） |
+| 卡头出现「AGY · AGY」这类重复 | `meta.titleSuffix` 与 `meta.label` 相同，旧代码无条件拼接 | 已修（相同则不拼），并有回归用例 |
+| 浅色主题下面板变成深色孤岛 | v2 的 CSS 硬编码了深色底/白字 | 一律用 `var(--dsw-alias-*)`；`client-render.test.mjs` 有「不得硬编码深色」断言 |
 | 面板没有横向标签 / 没有调度卡 | 浏览器仍在用旧 client.js | F5 刷新；核对 `GET /cli-bridge/settings` 是否含 `scheduling`（不含=宿主也是旧代码 → 重启） |
 | 面板改了启用/优先级但没生效 | ①POST 未成功 ②宿主形态需重启会话 ③统一 MCP 子进程需重启 | 看 `cli-bridge-settings.json` 是否写入 `_scheduling`；家级 `bin\` 服务器无需重启（每请求读盘） |
 | **本地改了代码，但设置面板没变化** | 本机 profile 装的是 **npm 包**，不是本地仓库 | 发布新版本 → 改 profile 依赖版本 → 删快照重装 → 重启 DSH（§3 方框、§7.1） |

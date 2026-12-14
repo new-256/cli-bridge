@@ -12,6 +12,9 @@ dist/
 runtime-data/
 test-output/
 
+# 面板视觉验收台的生成物（node scripts/preview-panel.mjs 产出，含内联 React，600KB+）
+docs/design/preview-panel.gen.html
+
 # 编辑器与系统
 .vscode/
 .idea/

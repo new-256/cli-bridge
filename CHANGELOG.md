@@ -9,6 +9,31 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.2.17] - 2026-12-14
+
+### Changed（设置面板 v2 · 两栏布局）
+- **设置面板改为「左 rail + 右详情」两栏**（原为横向标签页）：左栏一栏同时承担
+  切换 CLI、勾选启停、优先级名次、当前模型四件事，右栏只渲染**一张**卡，页长不随
+  CLI 数量增长（与旧标签页同一不变式，交互从「点 tab」变为「点列表行」，且启用状态
+  与名次在切换前即可见）。
+- **新增「三形态生效面」矩阵**：preset / 动态宿主 / MCP 各自的工具注册、策略段与
+  生效时机直接画在界面上，正面回答「为什么改了设置却没生效」。
+- 画布 `max-width` 720 → 960px（单栏时代的旧值会把右栏压成窄条）。
+- 卡头标题不再重复拼接 `titleSuffix`（agy 的 suffix 就是 `AGY`，旧代码渲染成「AGY · AGY」）。
+
+### Added（真渲染闸门 + 视觉验收台）
+- **`tests/keystone/client-render.test.mjs`（7 用例）**：真的执行 `client.js` 的 factory、
+  真的用 `react-dom/server` 渲染 `SettingsPanel` 的「已加载」态（有序 `useState` 垫片
+  绕开异步）。补上 `client-ui-surface.test.mjs`（正则静态检查）抓不到的「用了没定义 →
+  白屏」这一类。含三条视觉回归：标题不重复、画布够宽、配色不硬编码深色。
+- **`scripts/preview-panel.mjs` + `scripts/serve-design.mjs`**：把真实 `client.js` 与本地
+  react 内联成自包含 HTML，几十秒看到真 CSS/真 React 渲染（不必发布 npm → 重装 → 重启）。
+  支持暗/亮主题切换。生成物 `docs/design/preview-panel.gen.html` 不入库。
+- **`docs/design/`**：v2 设计稿、实现截图（含浅色主题）、设计与实现的差异说明、视觉验收流程。
+
+> ⚠️ 配色一律走 `var(--dsw-alias-*)` 主题变量，**禁止硬编码深色** —— 宿主支持明暗主题，
+> 硬编码会在浅色下变成深色孤岛（真浏览器截图时确认过）。有机器断言。
+
 ## [0.2.16] - 2026-11-15
 
 > 用户贴出截图：DSH「设置 → Agent 预设」里 `opencode-first` 与 `codex-first` 卡片出现红色

@@ -23,7 +23,7 @@ test('client.js 语法可过 node --check', () => {
 })
 
 test('渲染引用的标识符都有定义（防「用了没声明」白屏）', () => {
-  for (const sym of ['DispatchCard', 'dispToggle', 'dispMove', 'dispLabels', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'save', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
+  for (const sym of ['DispatchCard', 'MatrixCard', 'dispToggle', 'dispMove', 'dispLabels', 'railSupported', 'subBits', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'save', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
     const declared = new RegExp('(^|\\s)(function|const|let|var)\\s+' + sym + '\\b', 'm').test(SRC)
     assert.ok(declared, sym + ' must be declared in client.js')
   }
@@ -63,19 +63,42 @@ test('0.2.1 指示灯修复：pill 行只渲染新鲜项目（stale 过滤）', 
   assert.match(SRC, /fresh\[i\]\.cwd/, 'Pill iterates fresh entries')
 })
 
-test('横向标签页模式（0.2.2）：点名字切换，页面不长；扩展 = 多一个 tab', () => {
-  assert.match(SRC, /clbs-tabs/, 'horizontal tab bar container rendered')
-  assert.match(SRC, /\.clbs-tabs\{display:flex;gap:6px;flex-wrap:wrap/, 'tabs wrap when providers grow (4th/5th CLI needs no layout change)')
+test('v2 左 rail 布局（docs/design/cli-bridge-panel-v2.html）：点行切换，页面不长', () => {
+  // 0.2.2 的横向标签页在 v2 里被左 rail 取代：rail 一栏同时承担「切换 CLI / 勾选启停 /
+  // 优先级名次 / 当前模型」四件事。**不变式不变**：右栏恒只渲染一张卡，页长不随
+  // provider 数量增长；扩展 = rail 多一行。
+  assert.match(SRC, /clbv-wrap/, 'two-column shell rendered')
+  assert.match(SRC, /\.clbv-wrap\{display:grid;grid-template-columns:216px minmax\(0,1fr\)/, 'rail + detail grid')
+  assert.match(SRC, /\.clbv-rail\{display:flex;flex-direction:column/, 'rail stacks provider rows')
   // hook 顺序红线：tab 状态必须与其它 hook 一起声明，且在 `if (!view)` 早期 return 之前，
   // 否则 view 加载瞬间 hook 数量变化 → React 崩面板。
   const hookPos = SRC.indexOf('react.useState("global")')
   const earlyReturn = SRC.indexOf('if (!view) {')
   assert.ok(hookPos > 0, 'tab state declared')
   assert.ok(earlyReturn > 0 && hookPos < earlyReturn, 'tab hook before early return')
-  assert.match(SRC, /tab === "global"/, 'global tab shows only the dispatch card')
-  assert.match(SRC, /clbs-tab-dot" \+ \(on \? "" : " clbs-tab-dot-off"\)/, 'tab dot reflects enabled state')
-  assert.match(SRC, /activeMeta \? react\.createElement\(ProviderSettingsCard/, 'per-CLI tab renders a single card')
+  assert.match(SRC, /tab === "global"/, 'global row shows only the dispatch card')
+  // rail 行必须在切换前就能看出「启用与否」和「优先级名次」——这是相对旧标签页的净增益。
+  assert.match(SRC, /clbv-item-on|clbv-item-off/, 'rail row reflects enabled state')
+  assert.match(SRC, /clbv-rank/, 'rail row shows priority rank')
+  assert.match(SRC, /e\.stopPropagation\(\); if \(railSupported\) dispToggle/, 'checkbox toggles without switching the pane')
+  assert.match(SRC, /activeMeta \? react\.createElement\(ProviderSettingsCard/, 'selected provider renders a single card')
   assert.doesNotMatch(SRC, /clbs-cards/, 'vertical grid stacking removed (page length must not grow per provider)')
+})
+
+test('v2 三形态生效面矩阵：把「改了没生效」画在界面上', () => {
+  assert.match(SRC, /function MatrixCard/, 'matrix card declared')
+  assert.match(SRC, /clbv-matrix/, 'matrix table class present')
+  assert.match(SRC, /Agent Preset/, 'preset form row')
+  assert.match(SRC, /动态宿主|Dynamic host/, 'dynamic host form row')
+  assert.match(SRC, /MCP server/, 'mcp form row')
+  assert.match(SRC, /activeMeta \? react\.createElement\(MatrixCard/, 'matrix only renders for a selected provider')
+})
+
+test('v2 rail 副标题只陈述已配置事实，不伪造运行状态', () => {
+  // 实时灯在标题栏；设置页里画假绿点会与真实状态冲突（历史事故：陈旧状态把灯画错颜色）。
+  assert.doesNotMatch(SRC, /clbv-dot-ok[\s\S]{0,200}subBits/, 'rail subtitle must not inject a fake status dot')
+  assert.match(SRC, /subBits\.push\(String\(fm\.defaultModel\)\)/, 'subtitle shows the configured model')
+  assert.match(SRC, /fm\.backupModels/, 'subtitle counts configured backup models')
 })
 
 test('CLI 卡头状态 chip 保留（与调度视图同源派生）', () => {
@@ -84,5 +107,3 @@ test('CLI 卡头状态 chip 保留（与调度视图同源派生）', () => {
   assert.match(SRC, /clbs-chip clbs-chip-rank/, 'priority rank chip')
   assert.match(SRC, /on: activeOn, rank: rankOf\[activeMeta\.id\]/, 'card receives scheduling-derived flags')
 })
-
-

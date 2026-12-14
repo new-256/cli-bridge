@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CLI Bridge 管理面板 v2</title>
+<style>
+:root{
+  --bg:#0b0f0e; --panel:#121a17; --panel-2:#16211d; --line:#22332c;
+  --ink:#e6f0ea; --ink-2:#93a89e; --ink-3:#5f736a;
+  --accent:#b8f36b; --accent-dim:#6f9438;
+  --blue:#5aa9f5; --amber:#ffc76b; --red:#ff7d6b;
+  --mono:"Cascadia Code",ui-monospace,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(60rem 30rem at 85% -10%,rgba(184,243,107,.10),transparent 60%),
+             linear-gradient(160deg,#080c0a,#0c1210 55%,#0a0f0d);
+  color:var(--ink);font-family:var(--sans);font-size:13px;line-height:1.55;
+  display:flex;height:100vh;overflow:hidden;
+}
+
+/* ── 左侧 rail：CLI 列表 + 调度 ── */
+.rail{
+  width:288px;flex:0 0 288px;height:100vh;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,rgba(14,22,18,.96),rgba(9,14,11,.9));
+  border-right:1px solid var(--line);
+}
+.brand{padding:22px 20px 16px;border-bottom:1px solid var(--line)}
+.brand h1{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.brand h1 span{color:var(--accent)}
+.brand p{font:10px/1.4 var(--mono);color:var(--ink-3);letter-spacing:.14em;text-transform:uppercase;margin-top:5px}
+
+.sched-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 20px 8px;font:10px/1 var(--mono);letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);
+}
+.sched-head b{color:var(--accent);font-weight:600}
+
+.cli-list{flex:1;overflow-y:auto;padding:0 10px 12px}
+.cli{
+  display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;
+  padding:10px 10px;border-radius:8px;border:1px solid transparent;
+  cursor:pointer;transition:background .14s,border-color .14s;margin-bottom:2px;
+}
+.cli:hover{background:rgba(255,255,255,.035);border-color:var(--line)}
+.cli[aria-selected="true"]{background:rgba(184,243,107,.07);border-color:rgba(184,243,107,.28)}
+.cli.off{opacity:.42}
+.cli.off .cli-name{text-decoration:line-through;text-decoration-color:var(--ink-3)}
+
+.cli-check{
+  width:15px;height:15px;border-radius:4px;border:1.5px solid var(--line);
+  display:grid;place-items:center;flex:none;transition:.14s;
+}
+.cli:not(.off) .cli-check{background:var(--accent);border-color:var(--accent)}
+.cli:not(.off) .cli-check::after{content:"";width:4px;height:7px;border:solid #0b0f0e;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translate(-.5px,-.5px)}
+
+.cli-mid{min-width:0}
+.cli-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:7px}
+.dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--ink-3)}
+.dot.ok{background:var(--accent);box-shadow:0 0 8px rgba(184,243,107,.7)}
+.dot.run{background:var(--blue);animation:pulse 1.4s ease-in-out infinite}
+.dot.fail{background:var(--red)}
+.dot.warn{background:var(--amber)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+.cli-sub{font:10px/1.3 var(--mono);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+
+.rank{
+  display:grid;place-items:center;min-width:20px;height:20px;border-radius:6px;
+  font:600 10px/1 var(--mono);
+  background:rgba(184,243,107,.14);color:var(--accent);
+}
+.cli.off .rank{background:transparent;color:var(--ink-3);border:1px dashed var(--line)}
+
+.rail-foot{padding:14px 20px;border-top:1px solid var(--line)}
+.warn-all{
+  font-size:11px;color:var(--red);background:rgba(255,125,107,.1);
+  border:1px solid rgba(255,125,107,.3);border-radius:6px;padding:7px 9px;
+  margin-bottom:10px;
+}
+.save-btn{
+  width:100%;height:34px;border-radius:7px;border:1px solid var(--accent);
+  background:var(--accent);color:#08100b;font-weight:650;font-size:12px;
+  cursor:pointer;transition:.14s;font-family:inherit;
+}
+.save-btn:hover{filter:brightness(1.08)}
+.save-btn.ghost{background:transparent;color:var(--ink-2);border-color:var(--line);margin-top:7px}
+.save-btn.ghost:hover{color:var(--ink);border-color:var(--ink-3)}
+
+/* ── 主区 ── */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;height:100vh}
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:14px 26px;border-bottom:1px solid var(--line);
+  background:rgba(10,16,13,.72);backdrop-filter:blur(12px);
+}
+.crumb{font:10px/1 var(--mono);letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase}
+.crumb b{color:var(--accent-dim);margin:0 7px;font-weight:400}
+.top-actions{display:flex;gap:8px;align-items:center}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;
+  border-radius:13px;border:1px solid var(--line);font:10px/1 var(--mono);
+  color:var(--ink-2);letter-spacing:.06em;
+}
+.pill .dot{width:6px;height:6px}
+
+.scroll{flex:1;overflow-y:auto;padding:26px 30px 60px}
+
+.hero{margin-bottom:26px}
+.hero .eyebrow{font:10px/1 var(--mono);letter-spacing:.18em;color:var(--accent-dim);text-transform:uppercase;margin-bottom:9px}
+.hero h2{font-size:27px;font-weight:680;letter-spacing:-.025em;line-height:1.15}
+.hero h2 em{font-style:normal;color:var(--amber)}
+.hero p{color:var(--ink-2);font-size:13px;margin-top:8px;max-width:640px}
+
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+
+.card{
+  border:1px solid var(--line);border-radius:11px;
+  background:linear-gradient(150deg,rgba(22,33,29,.9),rgba(13,20,17,.82));
+  margin-bottom:16px;overflow:hidden;
+}
+.card-h{
+  display:flex;align-items:center;gap:9px;padding:13px 16px;
+  border-bottom:1px solid var(--line);
+}
+.card-h h3{font-size:13px;font-weight:640;flex:1;min-width:0}
+.card-h .tag{
+  font:9px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;
+  padding:4px 7px;border-radius:5px;background:rgba(184,243,107,.13);color:var(--accent);
+}
+.card-h .tag.off{background:rgba(255,255,255,.05);color:var(--ink-3)}
+.card-b{padding:16px}
+
+/* 字段驱动渲染：两列 */
+.fields{display:grid;grid-template-columns:150px minmax(0,1fr);gap:13px 16px;align-items:start}
+.f-label{color:var(--ink-2);font-size:12px;text-align:right;padding-top:6px}
+.f-ctl{min-width:0}
+.input,.select{
+  width:100%;height:31px;padding:0 9px;border-radius:6px;
+  border:1px solid var(--line);background:rgba(8,13,11,.75);
+  color:var(--ink);font-size:12px;font-family:inherit;outline:none;transition:.14s;
+}
+.input:focus,.select:focus{border-color:var(--accent-dim);background:rgba(8,13,11,.95)}
+.f-note{font-size:11px;color:var(--ink-3);margin-top:5px;line-height:1.5}
+.row-inline{display:flex;gap:7px}
+.row-inline .input{flex:1}
+.btn-mini{
+  height:31px;padding:0 12px;border-radius:6px;border:1px solid var(--line);
+  background:transparent;color:var(--ink-2);font:11px/1 var(--mono);cursor:pointer;
+  white-space:nowrap;transition:.14s;font-family:inherit;
+}
+.btn-mini:hover{color:var(--accent);border-color:var(--accent-dim)}
+
+/* 三形态生效矩阵 */
+.matrix{width:100%;border-collapse:collapse;font-size:12px}
+.matrix th{
+  text-align:left;font:9px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;
+  color:var(--ink-3);padding:0 10px 9px;font-weight:400;
+}
+.matrix td{padding:9px 10px;border-top:1px solid var(--line)}
+.matrix td:first-child{color:var(--ink-2)}
+.matrix .y{color:var(--accent);font:11px/1 var(--mono)}
+.matrix .n{color:var(--ink-3);font:11px/1 var(--mono)}
+.matrix .p{color:var(--amber);font:11px/1 var(--mono)}
+
+/* 诊断 */
+.diag{font:11px/1.7 var(--mono);color:var(--ink-2)}
+.diag-row{display:grid;grid-template-columns:auto 1fr;gap:9px;padding:5px 0;border-bottom:1px dashed rgba(34,51,44,.6)}
+.diag-row:last-child{border-bottom:0}
+.diag-k{color:var(--ink-3)}
+.diag-v{color:var(--ink);word-break:break-all}
+.diag-v.ok{color:var(--accent)}
+.diag-v.warn{color:var(--amber)}
+.diag-v.err{color:var(--red)}
+
+/* 状态灯预览 */
+.lamp-preview{
+  display:flex;gap:6px;flex-wrap:wrap;padding:12px;border-radius:8px;
+  background:rgba(6,10,8,.7);border:1px solid var(--line);margin-top:4px;
+}
+.lamp{
+  display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;
+  border-radius:12px;border:1px solid var(--line);background:rgba(18,26,22,.9);
+  font:11px/1 var(--sans);color:var(--ink-2);white-space:nowrap;
+}
+.lamp.run{border-color:rgba(90,169,245,.55);color:var(--blue)}
+.lamp.ok{border-color:rgba(184,243,107,.5);color:var(--accent)}
+.lamp.fail{border-color:rgba(255,125,107,.5);color:var(--red)}
+
+.hint{font-size:11px;color:var(--ink-3);margin-top:10px;line-height:1.55}
+kbd{
+  font:10px/1 var(--mono);padding:2px 5px;border-radius:4px;
+  background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--ink-2);
+}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#2c4038}
+</style>
+</head>
+<body>
+
+<aside class="rail">
+  <div class="brand">
+    <h1>CLI <span>Bridge</span></h1>
+    <p>dispatch control</p>
+  </div>
+
+  <div class="sched-head"><span>调度 · 启用与优先级</span><b id="cnt">4 / 7</b></div>
+
+  <div class="cli-list">
+    <div class="cli" aria-selected="true">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot ok"></i>AGY</span><span class="cli-sub">gemini-4-hydrogen · 2 槽</span></span>
+      <span class="rank">1</span>
+    </div>
+    <div class="cli" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot ok"></i>OpenCode</span><span class="cli-sub">beam-contributor · 4 槽</span></span>
+      <span class="rank">2</span>
+    </div>
+    <div class="cli" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot warn"></i>Claude Code</span><span class="cli-sub">deepseek-v4-pro[1M] · 2 槽</span></span>
+      <span class="rank">3</span>
+    </div>
+    <div class="cli" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot fail"></i>Codex</span><span class="cli-sub">未认证 · 需 codex login</span></span>
+      <span class="rank">4</span>
+    </div>
+    <div class="cli off" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot"></i>CodeBuddy</span><span class="cli-sub">已停用</span></span>
+      <span class="rank">—</span>
+    </div>
+    <div class="cli off" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot"></i>MiMo</span><span class="cli-sub">已停用</span></span>
+      <span class="rank">—</span>
+    </div>
+    <div class="cli off" aria-selected="false">
+      <span class="cli-check"></span>
+      <span class="cli-mid"><span class="cli-name"><i class="dot"></i>MiniMax</span><span class="cli-sub">已停用</span></span>
+      <span class="rank">—</span>
+    </div>
+  </div>
+
+  <div class="rail-foot">
+    <div class="warn-all">Codex 未认证：run 会立即失败。先在该 CLI 内执行 <kbd>codex login</kbd>。</div>
+    <button class="save-btn">保存全部</button>
+    <button class="save-btn ghost">重载</button>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="crumb">CONTROL PLANE <b>/</b> AGY</div>
+    <div class="top-actions">
+      <span class="pill"><i class="dot ok"></i>已同步</span>
+      <span class="pill"><i class="dot run"></i>1 运行中</span>
+      <span class="pill">v0.2.16</span>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <div class="hero">
+      <div class="eyebrow">PROVIDER / AGY</div>
+      <h2>Google <em>Antigravity</em></h2>
+      <p>工具密集型执行器。派发优先级 #1，当前 2 个并发槽位。修改后对 preset、动态宿主、MCP 三种形态生效。</p>
+    </div>
+
+    <div class="grid">
+      <div>
+        <section class="card">
+          <div class="card-h"><h3>派发偏好</h3><span class="tag">已启用</span></div>
+          <div class="card-b">
+            <div class="fields">
+              <label class="f-label">可执行文件</label>
+              <div class="f-ctl">
+                <input class="input" value="agy" placeholder="命令名或绝对路径">
+                <div class="f-note">命令名或绝对路径；留空时回退 PATH 查找。</div>
+              </div>
+
+              <label class="f-label">默认模式</label>
+              <div class="f-ctl">
+                <select class="select">
+                  <option>accept-edits（可写）</option>
+                  <option>plan（只读）</option>
+                  <option>auto</option>
+                </select>
+                <div class="f-note">只读排查任务请选 plan；accept-edits 会直接改文件。</div>
+              </div>
+
+              <label class="f-label">推理强度</label>
+              <div class="f-ctl">
+                <select class="select">
+                  <option>high</option><option>medium</option><option>low</option>
+                </select>
+                <div class="f-note">强度越高越慢，长任务建议 high。</div>
+              </div>
+
+              <label class="f-label">备用模型</label>
+              <div class="f-ctl">
+                <div class="row-inline">
+                  <input class="input" value="gemini-3.8-flash, gemini-2.5-pro" placeholder="逗号分隔">
+                  <button class="btn-mini">拉取可用模型</button>
+                </div>
+                <div class="f-note">仅手动备选：失败后由你或智能体显式改 model 再重试。<b>本桥不自动切换、不自动重试。</b></div>
+              </div>
+
+              <label class="f-label">并发槽位</label>
+              <div class="f-ctl">
+                <input class="input" value="2" style="width:88px">
+                <div class="f-note">跨进程共享命名槽；建议保持较低。</div>
+              </div>
+
+              <label class="f-label">停滞判定</label>
+              <div class="f-ctl">
+                <div class="row-inline">
+                  <input class="input" value="900" title="无输出停滞（秒）" style="max-width:110px">
+                  <input class="input" value="300" title="循环检测窗口（秒）" style="max-width:110px">
+                  <input class="input" value="6" title="重复动作阈值" style="max-width:80px">
+                </div>
+                <div class="f-note">无输出停滞 / 循环窗口 / 重复阈值。超时不是硬杀，仍在推进则继续。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>三形态生效面</h3></div>
+          <div class="card-b">
+            <table class="matrix">
+              <tr><th>形态</th><th>工具注册</th><th>策略段</th><th>生效时机</th></tr>
+              <tr><td>Agent Preset</td><td class="y">✓ cordis-agy</td><td class="y">✓</td><td class="n">下次会话装配</td></tr>
+              <tr><td>动态宿主</td><td class="y">✓</td><td class="y">✓</td><td class="n">下次会话装配</td></tr>
+              <tr><td>MCP server</td><td class="p">◐ 需重启</td><td class="y">✓</td><td class="n">子进程重启后刷新</td></tr>
+            </table>
+            <div class="hint">停用一个 CLI 会让三形态都不再注册它的工具与策略段。preset 也不再出现在预设目录里。</div>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="card">
+          <div class="card-h"><h3>诊断</h3></div>
+          <div class="card-b">
+            <div class="diag">
+              <div class="diag-row"><span class="diag-k">bin</span><span class="diag-v ok">C:\Users\lcl\AppData\Local\agy\bin\agy.EXE</span></div>
+              <div class="diag-row"><span class="diag-k">model</span><span class="diag-v">gemini-4-hydrogen-high</span></div>
+              <div class="diag-row"><span class="diag-k">mode</span><span class="diag-v">accept-edits</span></div>
+              <div class="diag-row"><span class="diag-k">quota</span><span class="diag-v warn">5h 窗口剩余 62%</span></div>
+              <div class="diag-row"><span class="diag-k">backup</span><span class="diag-v">2 个（手动可选）</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>状态灯预览</h3></div>
+          <div class="card-b">
+            <div class="lamp-preview">
+              <span class="lamp run"><i class="dot run"></i>⟳ AGY</span>
+              <span class="lamp ok"><i class="dot ok"></i>✓ OPENCODE</span>
+              <span class="lamp fail"><i class="dot fail"></i>✗ CODEX</span>
+            </div>
+            <div class="hint">跑完 10 秒内自动淡出；preset 会话保留常驻「就绪」灯。</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-h"><h3>交互约定</h3></div>
+          <div class="card-b">
+            <div class="hint">
+              左栏点击切换 CLI，勾选框直接启停，<kbd>↑</kbd><kbd>↓</kbd> 调整优先级。<br>
+              字段完全由后端 <code>meta.fields</code> 驱动 —— 新增第 N 家 CLI 只加一行注册表，本页零改动。
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+</body>
+</html>
