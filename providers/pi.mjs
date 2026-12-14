@@ -78,8 +78,18 @@ export default function definePi(deps) {
     defaultMode: 'auto',
     unavailableStatus: 'PI_UNAVAILABLE',
 
-    // pi 没有 ACP 入口（它的 `--mode rpc` 是自有协议，不是 ACP —— 别混为一谈）。
-    transports: { exec: { protocol: 'json-lines' } },
+    // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+    //
+    // ⚠ 两个容易混淆的事实，都在这里说清楚：
+    //   1. pi **自己**的 `--mode rpc` 不是 ACP（它是自有协议，不是 JSON-RPC 2.0 标准）。
+    //   2. 但 pi 有社区适配器 `pi-acp`（ACP 官方目录收录），它把 pi 包装成 ACP server。
+    // 所以 ACP 能力来自适配器，不是 pi 二进制本身 —— adapter 字段标明这一点。
+    transports: {
+      acp: { argv: [], protocol: 'acp-json-rpc',
+        source: 'docs',
+        verified: null, adapter: 'pi-acp', adapterPackage: 'pi-acp' },
+      exec: { protocol: 'json-lines' }
+    },
 
     runExtraProps: {
       thinking: {

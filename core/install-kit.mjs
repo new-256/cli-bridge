@@ -11,6 +11,10 @@
 //   - 仓库红线禁止 npm link。
 //   - 全局 npm install 是这些 CLI 官方文档给出的标准方式，也是最能复现的。
 
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
 /** 支持的安装方式。 */
 export const INSTALL_KINDS = ['npm', 'powershell', 'winget', 'manual']
 
@@ -63,8 +67,26 @@ export function buildInstallCommand(spec, env) {
   const e = env || {}
   const s = spec || {}
   if (s.kind === 'npm') {
-    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-    const argv = [npm, 'install', '-g', s.package].concat(s.args || [])
+    // ⚠ Windows 关键坑：Node 从 CVE-2024-27980 起**拒绝直接 spawn .cmd/.bat**
+    // （EINVAL）。而 npm 在 Windows 上只有 npm.cmd 垫片，所以
+    //   spawn('npm.cmd', [...])  →  spawn EINVAL
+    // 这是本插件里反复踩到的同一类问题（codebuddy/qwen 的垫片解析早就处理过），
+    // 但一键安装一开始漏了，导致所有 npm 安装都失败且只报 "exit -1 / EINVAL"。
+    //
+    // 正确做法：**绕过垫片，直接用 node 跑 npm-cli.js**。
+    // 垫片内容就是 `node "%~dp0\node_modules\npm\bin\npm-cli.js" %*`。
+    if (process.platform === 'win32') {
+      const nmEntry = npmCliPath()
+      if (nmEntry) {
+        const argv = [process.execPath, nmEntry, 'install', '-g', s.package].concat(s.args || [])
+        return { argv, shell: false, display: 'npm install -g ' + s.package + (s.args && s.args.length ? ' ' + s.args.join(' ') : '') }
+      }
+      // 兜底：找不到 npm-cli.js 时退回 shell 执行（让 cmd 自己解析垫片）。
+      // shell 模式下只给单条字符串，避免 DEP0190 与空格转义问题。
+      const cmd = 'npm install -g ' + s.package + (s.args && s.args.length ? ' ' + s.args.join(' ') : '')
+      return { argv: [cmd], shell: true, display: cmd }
+    }
+    const argv = ['npm', 'install', '-g', s.package].concat(s.args || [])
     return { argv, shell: false, display: argv.join(' ') }
   }
   if (s.kind === 'powershell') {
@@ -74,13 +96,34 @@ export function buildInstallCommand(spec, env) {
     return { argv: [pwsh, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], shell: false, display: pwsh + ' -NoProfile -Command "' + cmd + '"' }
   }
   if (s.kind === 'winget') {
-    const argv = ['winget', 'install', '--id', s.package, '--accept-package-agreements', '--accept-source-agreements']
-    return { argv, shell: false, display: argv.join(' ') }
+    const args = ['install', '--id', s.package, '--accept-package-agreements', '--accept-source-agreements']
+    // winget 在 Windows 上是 .exe（App Installer 别名），可以直接 spawn；
+    // 但别名可能解析到 .cmd，所以统一走 shell 更稳。
+    if (process.platform === 'win32') {
+      const cmd = 'winget ' + args.join(' ')
+      return { argv: [cmd], shell: true, display: cmd }
+    }
+    return { argv: ['winget'].concat(args), shell: false, display: 'winget ' + args.join(' ') }
   }
   if (s.kind === 'manual') {
     return { argv: null, shell: false, display: s.note || '按官方文档手动安装', manual: true }
   }
   throw new Error('install: 未知安装方式 ' + JSON.stringify(s.kind))
+}
+
+/**
+ * 定位 npm 的 CLI 入口 JS。
+ *
+ * 与 node 可执行文件同级的 node_modules/npm/bin/npm-cli.js 是官方安装器的布局；
+ * 找不到就返回 null（调用方退回 shell 模式）。
+ */
+export function npmCliPath() {
+  try {
+    const cand = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    return existsSync(cand) ? cand : null
+  } catch (e) {
+    return null
+  }
 }
 
 /**

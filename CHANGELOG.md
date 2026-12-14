@@ -9,6 +9,93 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.7.0] - 2026-12-15
+
+### Fixed（一键安装全部失败：`spawn EINVAL`）
+
+**根因**：Node 从 CVE-2024-27980 起**拒绝直接 spawn `.cmd`/`.bat`**，而 npm 在
+Windows 上只有 `npm.cmd` 垫片。所以 `spawn('npm.cmd', ...)` 必然 EINVAL，
+面板上只看到「exit -1 / spawn EINVAL」。
+
+这是本插件里**反复踩过的同一类问题**（codebuddy / qwen 的垫片解析早就处理过），
+但一键安装一开始漏了。
+
+**修法**：绕过垫片，直接用 `node <nodejs>\node_modules\npm\bin\npm-cli.js install -g <pkg>`
+（垫片本身就是这么做的）。找不到时退回 shell 模式。
+
+**实测验证**：真机执行 `npm install -g @minimax-ai/code` → `added 80 packages`，
+随后 `mcode --version` → `0.8.8`，确认可用。
+
+### Added（接入 ACP 官方目录里优先级最高的三家，14 → 17）
+
+| CLI | npm 包 | ACP 命令 |
+| --- | --- | --- |
+| **Gemini** | `@google/gemini-cli` v0.73.0 | `gemini --acp` |
+| **Kimi** | `@moonshot-ai/kimi-code` v2.10.0 | `kimi acp`（子命令，非旗标） |
+| **Copilot** | `@github/copilot` v1.0.126 | `copilot --acp --stdio`（两个旗标都要，public preview） |
+
+三家的包名与 ACP 命令均已用 `npm view` 与官方文档核实（Kimi 的 npm 包名不是
+`@moonshot-ai/kimi-cli` 也不是 `kimi-cli`，是 `@moonshot-ai/kimi-code`）。
+
+### Added（补齐 5 家的 ACP 适配器声明）
+
+**这是一次事实纠正。** 我之前对 claude / codex / cursor / qoder / pi 判定
+「不支持 ACP」，依据只是各自 CLI 的 `--help` —— 那是**错的**。
+ACP 官方目录显示它们多数通过独立适配器提供 ACP：
+
+| CLI | ACP 来源 |
+| --- | --- |
+| claude | `claude-agent-acp` 适配器（Zed 维护） |
+| codex | `codex-acp` 适配器（ACP 官方组织维护） |
+| pi | `pi-acp` 适配器（⚠ pi 自己的 `--mode rpc` 仍不是 ACP） |
+| cursor | 自带（cursor.com/docs/cli/acp） |
+| qoder | 自带（`qoder --acp`） |
+
+### ACP 覆盖率：13 / 17
+
+```
+agy  codebuddy  mimo  opencode  qwen            ← 已握手实测
+claude  codex  pi  cursor  qoder  gemini  kimi  copilot  ← 文档依据
+minimax  dsh  zcode  trae                       ← 无 ACP
+```
+
+### Added（总设置页标注每家的调用方式 / 协议）
+
+版本行现在同时显示**协议徽标**，一眼能看出这家走标准协议还是自家格式：
+
+| 徽标 | 含义 |
+| --- | --- |
+| `ACP`（实心） | 标准 JSON-RPC，**已在真机握手验证** |
+| `ACP?`（虚线） | 依据 ACP 官方目录声明，**尚未在本机握手** |
+| `exec` | 只支持各家自带的 JSON-lines 输出 |
+| `无可用调用` | 该 CLI 没有可派发的形态（zcode / trae） |
+
+悬停可见细节：ACP 是 CLI 自带旗标还是靠适配器（含适配器包名）、握手日期、
+exec 的具体协议名。数据直接来自 provider 的 `transports` 声明，
+不在 UI 里另写一份映射 —— 否则声明改了 UI 不跟着改，用户看到的又是错的。
+
+覆盖情况（同源自动生成）：
+```
+agy  codebuddy  mimo  opencode  qwen            ACP(已握手) + exec
+claude(codex/pi 走适配器) cursor  qoder  gemini  kimi  copilot   ACP(文档) + exec
+minimax  dsh                                    exec only
+zcode  trae                                     无
+```
+
+### 闸门改强（区分「已实测」与「照文档写的」）
+
+`transports-declaration.test.mjs` 原本要求所有 ACP 声明都必须带
+`verified:YYYY-MM-DD`（真实握手日期）。新增的 8 家**本机没装、没能握手** ——
+把文档依据标成「已实测」就是伪造验证结果。
+
+改法：拆成两张表。
+  - `ACP_VERIFIED` —— 跑过 `verify-acp-live.mjs` 的，必须有 `verified` 日期
+  - `ACP_DOCS_ONLY` —— 文档依据，必须显式 `source:'docs'` 且 `verified: null`；
+    适配器形态允许 `argv` 为空，但**必须给 `adapter` 名**（否则不知道该 spawn 什么）
+
+### 测试
+777 tests / 774 pass / 0 fail / 3 skip。
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

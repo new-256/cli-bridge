@@ -142,6 +142,13 @@ window.__ModuleLoader__.load({
       ".clbs-ver-badge{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary)}",
       ".clbs-ver-out{background:var(--dsw-alias-state-warning-bg,var(--dsw-alias-bg-l2));color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-primary))}",
         ".clbs-ver-none{background:transparent;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      // 调用方式/协议徽标：ACP（标准）+ exec（自家格式）。ACP 未握手的用虚线上标区分。
+      ".clbs-ver-proto{display:inline-flex;gap:3px;flex:0 0 auto}",
+      ".clbs-proto{font-size:10px;font-weight:600;padding:1px 6px;border-radius:8px;letter-spacing:.02em}",
+      ".clbs-proto-acp{background:var(--dsw-alias-state-success-bg,rgba(16,185,129,.14));color:var(--dsw-alias-state-success-primary,#0f9d76)}",
+      ".clbs-proto-unverified{background:transparent;border:1px dashed var(--dsw-alias-state-warning-primary,#d97706);color:var(--dsw-alias-state-warning-primary,#d97706)}",
+      ".clbs-proto-exec{background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-proto-none{background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
         ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -595,6 +602,33 @@ window.__ModuleLoader__.load({
             react.createElement("span", {
               className: "clbs-ver-badge" + (r.state === "outdated" ? " clbs-ver-out" : "") + (r.state === "absent" ? " clbs-ver-none" : "")
             }, r.state === "absent" ? (zh ? "未安装" : "not installed") : (r.badge || (r.local || ""))),
+            // 调用方式/协议徽标：ACP 与 exec 分开显示，ACP 再标「已握手 / 文档依据」。
+            // 用户要能一眼看出「这家走标准协议还是自家格式」以及「有没有真机验证过」。
+            react.createElement("span", { className: "clbs-ver-proto" },
+              (function () {
+                const tags = [];
+                const tr = r.transports || {};
+                if (tr.acp) {
+                  const isVerified = tr.acp.source === "verified";
+                  const tip = tr.acp.adapter
+                    ? "ACP via " + tr.acp.adapter + (tr.acp.adapterPackage ? " (" + tr.acp.adapterPackage + ")" : "")
+                    : "ACP: " + (tr.acp.command || "acp");
+                  tags.push(react.createElement("span", {
+                    key: "__acp",
+                    className: "clbs-proto clbs-proto-acp" + (isVerified ? "" : " clbs-proto-unverified"),
+                    title: tip + (isVerified ? "（已真机握手 " + tr.acp.verified + "）" : "（依据官方目录，未真机握手）")
+                  }, "ACP" + (isVerified ? "" : "?")));
+                }
+                if (tr.exec) {
+                  tags.push(react.createElement("span", {
+                    key: "__exec", className: "clbs-proto clbs-proto-exec", title: "exec: " + tr.exec.protocol
+                  }, "exec"));
+                }
+                if (!tags.length) {
+                  tags.push(react.createElement("span", { key: "__none", className: "clbs-proto clbs-proto-none" }, zh ? "无可用调用" : "no transport"));
+                }
+                return tags;
+              })()),
             (!btnLabel) ? react.createElement("span", { style: { marginLeft: "auto" } })
               : (canInstall
                 ? react.createElement("button", {

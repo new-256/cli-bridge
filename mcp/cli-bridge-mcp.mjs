@@ -40,14 +40,19 @@ import * as zcodeMcp from './providers/zcode.mjs'
 import * as qoderMcp from './providers/qoder.mjs'
 import * as cursorMcp from './providers/cursor.mjs'
 import * as traeMcp from './providers/trae.mjs'
+// 0.7.0：ACP 官方目录里优先级最高的三家。
+import * as geminiMcp from './providers/gemini.mjs'
+import * as kimiMcp from './providers/kimi.mjs'
+import * as copilotMcp from './providers/copilot.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.6.0'
+const SERVER_VERSION = '0.7.0'
 const PROTOCOL = '2024-11-05'
 
 const PROVIDERS = [
   agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp, minimaxMcp, qwenMcp,
   piMcp, dshMcp, zcodeMcp, qoderMcp, cursorMcp, traeMcp
+  , geminiMcp, kimiMcp, copilotMcp
 ]
 
 function detectHomeDir() {

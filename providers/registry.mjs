@@ -23,6 +23,10 @@ import defineZcode from './zcode.mjs'
 import defineQoder from './qoder.mjs'
 import defineCursor from './cursor.mjs'
 import defineTrae from './trae.mjs'
+// 0.7.0：接入 ACP 官方目录里优先级最高的三家（都是官方 npm 包 + 官方 ACP）。
+import defineGemini from './gemini.mjs'
+import defineKimi from './kimi.mjs'
+import defineCopilot from './copilot.mjs'
 // 模块命名空间：用于把各家导出的 `resolve*` 辅助函数（可执行文件解析等）
 // 挂到描述符上，供面板的版本探测使用。见 createProvider 里的说明。
 import * as dshMod from './dsh.mjs'
@@ -40,7 +44,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** 稳定顺序（家级灯渲染顺序 = 此顺序；新增项一律追加在末尾，不重排既有顺序）。 */
-export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax', 'qwen', 'pi', 'dsh', 'zcode', 'qoder', 'cursor', 'trae']
+export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax', 'qwen', 'pi', 'dsh', 'zcode', 'qoder', 'cursor', 'trae', 'gemini', 'kimi', 'copilot']
 
 /**
  * provider id → `preset/<dir>/` 目录名（**单一来源**）。
@@ -67,7 +71,10 @@ export const PRESET_DIRS = {
   zcode: 'zcode-first',
   qoder: 'qoder-first',
   cursor: 'cursor-first',
-  trae: 'trae-first'
+  trae: 'trae-first',
+  gemini: 'gemini-first',
+  kimi: 'kimi-first',
+  copilot: 'copilot-first'
 }
 
 const defs = {
@@ -83,8 +90,11 @@ const defs = {
   dsh: defineDsh,
   zcode: defineZcode,
   qoder: defineQoder,
-  cursor: defineCursor,
-    trae: defineTrae
+    cursor: defineCursor,
+    trae: defineTrae,
+    gemini: defineGemini,
+    kimi: defineKimi,
+    copilot: defineCopilot
   }
 
   /** 模块命名空间（只有需要额外辅助函数的 provider 才登记）。 */

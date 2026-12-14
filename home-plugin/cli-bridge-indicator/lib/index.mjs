@@ -537,6 +537,9 @@ export function apply(ctx) {
               // install 声明 → 面板决定按钮文案（安装 / 升级）
               install: spec ? { kind: spec.kind, package: spec.package || null, bin: spec.bin || null, manual: spec.kind === 'manual' } : null,
               note: (spec && spec.note) || null,
+              // 调用方式与协议：总设置页要能看到每家支持什么。
+              // 数据直接来自 provider 的 transports 声明，不在 UI 里另写一份映射。
+              transports: summarizeTransports(d),
               error: local.error || latestErr || null
             }
           })).then((rows) => {
@@ -699,6 +702,41 @@ function resolveProviderExePrefix(id, d) {
  *   - dsh 在桌面版里没有全局命令，只有 backend 下的 bin.js
  * 所以把「自己的解析器 → 环境变量 → exeName → 常见别名」都列上。
  */
+/**
+ * 把 provider 的 transports 声明整理成面板可直接渲染的形状。
+ *
+ * 目的：总设置页要让用户**一眼看出每家支持什么调用方式/协议** ——
+ * 是 ACP（标准 JSON-RPC）还是只支持 exec（自家的 JSON-lines），
+ * 以及 ACP 是 CLI 自带还是靠适配器、有没有经过真实握手。
+ *
+ * 这几个区分不是学术细节：
+ *   - ACP 是跨客户端标准协议，互通性最好；
+ *   - exec 是各家自带格式，桥接要按家适配；
+ *   - 「文档依据」意味着没在本机握手过，可能装的是别的版本。
+ * 全都要显示出来，不能只写一个「支持」。
+ */
+function summarizeTransports(d) {
+  const t = (d && d.transports) || {}
+  const out = { acp: null, exec: null }
+  if (t.acp) {
+    const a = t.acp
+    const viaAdapter = !!a.adapter
+    out.acp = {
+      // 人看的调用方式：CLI 自带旗标 / 适配器名
+      command: Array.isArray(a.argv) && a.argv.length ? String(d.exeName || '') + ' ' + a.argv.join(' ') : (viaAdapter ? a.adapter : ''),
+      adapter: viaAdapter ? a.adapter : null,
+      adapterPackage: a.adapterPackage || null,
+      protocol: a.protocol || 'acp-json-rpc',
+      // verified 日期 = 真机握手过；source:'docs' = 依据官方目录
+      verified: a.verified || null,
+      source: a.source || (a.verified ? 'verified' : 'unknown')
+    }
+  }
+  if (t.exec && t.exec.protocol && t.exec.protocol !== 'none') {
+    out.exec = { protocol: t.exec.protocol }
+  }
+  return out
+}
 function versionProbeCandidates(id, d) {
   const out = []
   const push = (v) => {

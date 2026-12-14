@@ -1,0 +1,3 @@
+name: Gemini 执行代理
+description: 完整编码 Agent（standard 全部能力），额外提供 gemini_run/gemini_continue 工具并注入「Gemini 优先」策略：各种模式下先把实现、编辑、调试、构建、跨文件排查派给本机 Gemini CLI（gemini --acp 支持 ACP；exec 走 headless），原生工具仅用于只读查询与最终验证。
+order: 91

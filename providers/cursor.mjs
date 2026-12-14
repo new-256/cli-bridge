@@ -55,7 +55,14 @@ export default function defineCursor(deps) {
     binEnvVars: ['CURSOR_BIN', 'CURSOR_AGENT_BIN'],
     defaultMode: 'auto',
     unavailableStatus: 'CURSOR_UNAVAILABLE',
-    transports: { exec: { protocol: 'json-lines' } },
+    // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+    // cursor-agent 自带 ACP（官方目录 + cursor.com/docs/cli/acp），不需要适配器。
+    transports: {
+      acp: { argv: ['--acp'], protocol: 'acp-json-rpc',
+        source: 'docs',
+        verified: null },
+      exec: { protocol: 'json-lines' }
+    },
 
     runExtraProps: {
       cursorMode: {

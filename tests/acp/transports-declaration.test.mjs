@@ -16,16 +16,52 @@ import assert from 'node:assert/strict'
 import { PROVIDER_IDS, createProvider } from '../../providers/registry.mjs'
 import { resolveTransport } from '../../core/acp-transport.mjs'
 
-/** 截至 2026-12-14 实测确认支持 ACP 的 provider（见 docs/ARCHITECTURE-LAYERS.md §3.1）。 */
-const ACP_CAPABLE = ['agy', 'codebuddy', 'mimo', 'opencode', 'qwen']
+  /**
+   * 已跑过 `scripts/verify-acp-live.mjs` **真实握手**的 provider。
+   * 这五家的 transports.acp 必须带 verified:YYYY-MM-DD。
+   */
+  const ACP_VERIFIED = ['agy', 'codebuddy', 'mimo', 'opencode', 'qwen']
 
-test('ACP 声明自洽：argv 非空、带实测日期', () => {
-  for (const id of PROVIDER_IDS) {
-    const d = createProvider(id, { env: {} })
-    const acp = d.transports && d.transports.acp
-    if (!acp) continue
+  /**
+   * 依据 ACP 官方目录 / 厂商文档声明 ACP、但**尚未握手验证**的 provider。
+   *
+   * 区分这两张表的理由：`verified` 日期是「跑过握手」的证据。把照文档写的
+   * 声明标成已实测，等于伪造验证结果 —— 正是本闸门要防的事。
+   * 这些家的退路是 exec，所以文档与实现不符时只会退到 exec，不会卡死。
+   *
+   * 来源：https://agentclientprotocol.com/get-started/agents
+   *   claude  → claude-agent-acp 适配器（Zed 维护）
+   *   codex   → codex-acp 适配器（ACP 官方组织维护）
+   *   pi      → pi-acp 适配器（社区）
+   *   cursor  → cursor-agent 自带（cursor.com/docs/cli/acp）
+   *   qoder   → qodercli 自带（docs.qoder.com/cli/acp）
+   *   gemini  → `gemini --acp`（geminicli.com/docs/cli/acp-mode）
+   *   kimi    → `kimi acp`（moonshotai.github.io/kimi-code）
+   *   copilot → `copilot --acp --stdio`（public preview）
+   */
+  const ACP_DOCS_ONLY = ['claude', 'codex', 'pi', 'cursor', 'qoder', 'gemini', 'kimi', 'copilot']
 
-    assert.ok(Array.isArray(acp.argv) && acp.argv.length > 0,
+  const ACP_CAPABLE = ACP_VERIFIED.concat(ACP_DOCS_ONLY)
+
+  test('ACP 声明自洽：argv 非空、带实测日期', () => {
+    for (const id of PROVIDER_IDS) {
+      const d = createProvider(id, { env: {} })
+      const acp = d.transports && d.transports.acp
+      if (!acp) continue
+
+      // 文档依据型的允许 argv 为空（适配器形态：可执行文件是适配器本身，
+      // 不是原 CLI 加旗标）。但必须给出 adapter 名，否则无法知道该 spawn 什么。
+      const docOnly = ACP_DOCS_ONLY.includes(id)
+      if (docOnly) {
+        assert.equal(acp.source, 'docs', id + ': 文档依据型必须显式标注 source:"docs"')
+        if (!acp.argv.length) {
+          assert.ok(acp.adapter, id + ': argv 为空时必须给出 adapter 名（否则不知道该跑什么）')
+        }
+        assert.equal(acp.protocol, 'acp-json-rpc', id + ': protocol 必须是 acp-json-rpc')
+        continue
+      }
+
+      assert.ok(Array.isArray(acp.argv) && acp.argv.length > 0,
       id + ': transports.acp.argv 必须是非空数组')
     for (const a of acp.argv) {
       assert.equal(typeof a, 'string', id + ': transports.acp.argv 每项必须是字符串')
@@ -50,22 +86,26 @@ test('已知支持 ACP 的四家都声明了，且 resolveTransport 选 acp', ()
   }
 })
 
-test('未实测支持 ACP 的 provider 不得声明 acp（防止猜测性声明）', () => {
-  // codex / claude / minimax 目前没有 ACP 入口（codex 只有 server websocket，
-  // claude 只有 stream-json，minimax 待确认）。
-  const noAcp = PROVIDER_IDS.filter((id) => !ACP_CAPABLE.includes(id))
-  for (const id of noAcp) {
-    const d = createProvider(id, { env: {} })
-    const acp = d.transports && d.transports.acp
-    assert.equal(acp, undefined,
-      id + ' 未实测确认 ACP 支持，不得声明 transports.acp；' +
-      '若已确认支持，请先跑 scripts/verify-acp-live.mjs 并把 id 加入 ACP_CAPABLE')
-    // 且 resolveTransport 必须显式回落到 exec 并给出 reason
-    const route = resolveTransport(d)
-    assert.equal(route.transport, 'exec', id + ': 未声明 acp 时应走 exec')
-    assert.ok(route.reason && route.reason.length > 0, id + ': 回落必须带 reason')
-  }
-})
+  test('未实测支持 ACP 的 provider 不得声明 acp（防止猜测性声明）', () => {
+    // minimax / dsh / zcode / trae 没有 ACP 入口：
+    //   minimax —— mcode 的 ACP 支持未确认（官方目录里的 mcode 可能是 Minion Code，非同一产品）
+    //   dsh     —— 本插件的宿主，不是被桥接的 ACP server
+    //   zcode   —— 只有 GUI 客户端，无 CLI
+    //   trae    —— 只有 GUI，无 headless
+    const noAcp = PROVIDER_IDS.filter((id) => !ACP_CAPABLE.includes(id))
+    for (const id of noAcp) {
+      const d = createProvider(id, { env: {} })
+      const acp = d.transports && d.transports.acp
+      assert.equal(acp, undefined,
+        id + ' 未实测确认 ACP 支持，不得声明 transports.acp；' +
+        '若已确认支持，请先跑 scripts/verify-acp-live.mjs 并把 id 加入 ACP_VERIFIED，' +
+        '或依据官方目录加入 ACP_DOCS_ONLY 并显式标注 source:"docs"')
+      // 且 resolveTransport 必须显式回落到 exec 并给出 reason
+      const route = resolveTransport(d)
+      assert.equal(route.transport, 'exec', id + ': 未声明 acp 时应走 exec')
+      assert.ok(route.reason && route.reason.length > 0, id + ': 回落必须带 reason')
+    }
+  })
 
 test('配置可显式禁用 ACP，且禁用后带 reason 回落', () => {
   for (const id of ACP_CAPABLE) {

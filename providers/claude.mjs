@@ -423,6 +423,24 @@ export default function defineProvider(deps = {}) {
       bin: 'claude',
       note: "Anthropic Claude Code 官方 npm 包。安装后需 claude login。"
     },
+    // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+    //
+    // ⚠ 事实修正：0.5.x 之前这里写的是「claude 不支持 ACP」，那是错的。
+    // claude 自己确实没有 --acp，但 ACP 官方目录收录了 Zed 维护的适配器
+    // claude-agent-acp，它把 Claude Agent SDK 包装成 ACP server。
+    // 当时的依据只有 claude --help，没查官方目录 —— 教训记入 docs/PORTING-INTEL.md。
+    transports: {
+      acp: {
+        argv: ['--acp'],
+        protocol: 'acp-json-rpc',
+        source: 'docs',
+        verified: null,
+        adapter: 'claude-agent-acp',
+        adapterPackage: '@zed-industries/claude-agent-acp'
+      },
+      exec: { protocol: 'json-lines' }
+    },
+
     settings: {
       // endpointMode / proxyUrl 必须在 keys + normalize 里，否则面板上能填、
       // 一保存就被丢弃 —— 而 resolveEndpoint() 确实会读它们（proxy/direct/auto

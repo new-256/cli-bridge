@@ -64,7 +64,14 @@ export default function defineQoder(deps) {
     binEnvVars: ['QODER_BIN', 'QODER_CLI_BIN'],
     defaultMode: 'auto',
     unavailableStatus: 'QODER_UNAVAILABLE',
-    transports: { exec: { protocol: 'json-lines' } },
+    // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+    // qodercli 自带 ACP：`qoder --acp`（官方目录 + docs.qoder.com/cli/acp）。
+    transports: {
+      acp: { argv: ['--acp'], protocol: 'acp-json-rpc',
+        source: 'docs',
+        verified: null },
+      exec: { protocol: 'json-lines' }
+    },
 
     runExtraProps: {
       permissionMode: {

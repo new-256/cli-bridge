@@ -947,6 +947,22 @@ function defineProvider (deps = {}) {
       bin: 'codex',
       note: "OpenAI Codex CLI 官方 npm 包。"
     },
+    // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+    //
+    // ⚠ 事实修正：0.5.x 之前这里写的是「codex 不支持 ACP」，那是错的。
+    // codex-acp 是 ACP 官方组织自己维护的适配器，把 Codex CLI 包装成 ACP server。
+    transports: {
+      acp: {
+        argv: ['--acp'],
+        protocol: 'acp-json-rpc',
+        source: 'docs',
+        verified: null,
+        adapter: 'codex-acp',
+        adapterPackage: '@agentclientprotocol/codex-acp'
+      },
+      exec: { protocol: 'json-lines' }
+    },
+
     settings: {
       keys: ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '', backupModels: '' }),
@@ -2010,7 +2026,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax","qwen","pi","dsh","zcode","qoder","cursor","trae"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax","qwen","pi","dsh","zcode","qoder","cursor","trae","gemini","kimi","copilot"]
 
 
 return {
