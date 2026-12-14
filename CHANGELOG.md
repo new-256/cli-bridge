@@ -9,7 +9,25 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
-## [0.2.17] - 2026-12-14
+## [0.2.18] - 2026-12-14
+
+### Fixed（激活级致命）
+- **`engines.dsh` 上界 `<0.3.0-0` → `<0.4.0-0`**。DSH 桌面版升级到 **0.3.0-rc.1** 后，
+  旧上界使 DSH 判定本插件「不兼容」并**拒绝激活**（插件清单显示「异常」），
+  表现为 `/cli-bridge/status` 等宿主半路由全部 404、面板不可用。
+  诊断路径：`getDshRuntimeVersion()` 读的是 `@deepseek-ai/dsh-app-boot` 的 version，
+  桌面版实际运行时版本由 `runtime/primary-runtime/runtime.json` 的 `desktopVersion`
+  决定（本机为 `0.3.0-rc.1`），与 `backend/dsh/node_modules` 里的 0.2.2-rc.5 **不是**
+  同一个值 —— 这是最初误判的原因。
+- 放宽依据：本插件对 DSH 的依赖面只有 Cordis 标准契约（`inject` / `get` / `provide` /
+  `effect` / `emit` / `on`），无私有 API。已用 DSH 的 exact-version 豁免机制
+  （profile 下的 `compatibility.json`）实测插件在 0.3.0-rc.1 下正常加载、面板可用，
+  然后才放宽声明 —— 不是靠推测放宽。
+- `<0.4.0-0` 保留上界：0.4.x 未测试，继续拒绝。
+
+> 与本次改动无关的说明：`home-plugin/cli-bridge-indicator/lib/index.mjs`（宿主半，
+> 含全部路由注册）在 0.2.16 → 0.2.17 之间**零差异**，因此该故障不是 0.2.17 引入的，
+> 0.2.16 在 0.3.0-rc.1 上同样会被拒。
 
 ### Changed（设置面板 v2 · 两栏布局）
 - **设置面板改为「左 rail + 右详情」两栏**（原为横向标签页）：左栏一栏同时承担

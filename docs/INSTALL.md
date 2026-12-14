@@ -17,7 +17,12 @@
 
 ## 前提
 
-- 一套可运行的 **DeepSeek Harness (DSH)**（`>=0.1.1-rc.2 <0.3.0-0`，本机 0.2.1-alpha.1 验证）。
+- 一套可运行的 **DeepSeek Harness (DSH)**（`>=0.1.1-rc.2 <0.4.0-0`）。
+  上界已从 `<0.3.0-0` 放宽到 `<0.4.0-0`：DSH 桌面版升级到 **0.3.0-rc.1** 后，
+  旧上界会把本插件判定为不兼容而拒绝激活（实测 2026-12-14）。插件只使用 Cordis
+  标准契约（`inject` / `get` / `provide` / `effect` / `emit` / `on`），在 0.3.0-rc.1
+  下已通过 DSH 的 exact-version 豁免机制实测可用，故放宽；`<0.4.0-0` 仍保留上界，
+  不是无限制放宽 —— 0.4.x 未经测试，继续保持拒绝。
 - 至少装好一家你要用的本机 CLI（工具会在缺失时亮灰灯并给出安装指引，不会崩）：
   - `agy`（Google Antigravity CLI）—— 需已登录（`agy login`）；
   - `codebuddy`（`npm i -g @tencent-ai/codebuddy-code`）；workbuddy/codebuddy-en 走桌面捆绑路径；
