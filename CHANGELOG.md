@@ -9,6 +9,62 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.5.0] - 2026-12-14
+
+### Added（补齐参照项目的 6 家 CLI，8 → 14 家）
+
+参照项目 `subagent-cli-orchestrator` 0.9.22 有 14 个 CLI 分区，本插件之前只有 8 家。
+本版补齐剩余 6 家，全部走 `providers/_scaffold/provider-kit.mjs` 声明式接入
+（每家约 250-300 行，含完整 settings + MCP 面）。
+
+| CLI | 启动方式 | 本机状态 |
+| --- | --- | --- |
+| **pi** | `pi --mode json -p` | ✅ 已安装，**未配 key**（run 未验证） |
+| **dsh** | `dsh --profile headless --json` | ✅ 可用（桌面版自带 bin.js） |
+| **zcode** | `zcode --prompt <p> --mode <m>` | ❌ 未安装 |
+| **qoder** | `qodercli -p --output-format stream-json` | ❌ 未安装 |
+| **cursor** | `cursor-agent -p --output-format stream-json` | ❌ 未安装 |
+| **trae** | —（GUI 无 headless） | ⚠️ 已安装但不可调用 |
+
+### 每家的关键差异（都已照抄真实语义，不是套模板）
+
+- **zcode**：用 `--prompt <值>` 传提示词，**不是**末尾位置参数；且有 node bundle
+  与原生 exe **两种形态**（flags 不同），桥接按解析出的可执行文件自动选择。
+- **qoder**：`bypassPermissions` 需要**两个**参数一起给
+  （`--permission-mode bypassPermissions` 外加 `--dangerously-skip-permissions`），
+  只给一个不生效。
+- **pi**：只读模式是**限制工具集**（`--tools read,grep,find,ls`），不是权限开关。
+  ⚠ 它的 `--mode rpc` **不是 ACP**（ACP 是 JSON-RPC 2.0 标准，pi 的 rpc 是自有协议）。
+- **dsh**：`--profile` 机制；模型清单要跨 profile 扫描（run 默认 headless，
+  但用户实际配置在 desktop，只读前者会只拿到 1 个模型）。
+- **trae**：**故意不实现 run**。它是 GUI 应用，命令行调用只会启动窗口。
+  `buildArgv` 直接抛错，`trae_run` 返回 `TRAE_NO_HEADLESS` 并说明原因 ——
+  伪造一个「启动窗口然后超时」的实现比不做更糟。
+
+### Fixed
+- **agy 拉取模型偶发失败**：报
+  `ERR_ASSERTION: assert(!this.paused) at Parser.finish`。
+  这是 Node 内置 fetch（undici）在连接被对端提前关闭时的**内部断言**，
+  不是凭据问题。之前被误报成「Antigravity 未登录」，误导用户去重新登录。
+
+  修法：`bin/agy-quota.mjs` 对可重试错误重试一次；加全局
+  `uncaughtException`/`unhandledRejection` 兜底，把裸栈变成一行 JSON
+  （调用方是按「stdout 里有 JSON」解析的，裸栈会让它报 "no JSON output"）；
+  并在 `providers/agy.mjs` 里区分「凭据问题」与「网络/运行时问题」两类提示。
+
+- **minimax 拉不到模型的提示误导**：本机装了 MiniMax Code **桌面版**，但桌面版
+  **不提供 mcode 命令行**（主逻辑打包在 368MB 的 app.asar 里，
+  `resources/mcode-tools/cli.mjs` 是 connector 工具不是主 CLI）。
+  之前只报 `spawn ENOENT`，用户会以为桥坏了。现在诊断与错误信息都明确区分
+  「没装」与「装了桌面版但没有 CLI」，并给出可行方案（`npm i -g @minimax/mcode`）。
+
+### Added（新闸门）
+- 六家的 `settings` 全部通过既有的 `settings-consistency` 与 `mcp-tool-surface` 闸门，
+  即 keys/meta/normalize 三处自洽、且 MCP 面与面板两条暴露路径都有模型入口。
+
+### 测试
+759 tests / 756 pass / 0 fail / 3 skip（新增 24 个，覆盖 6 家）。
+
 ## [0.4.3] - 2026-12-14
 
 ### Added

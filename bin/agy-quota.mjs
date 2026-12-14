@@ -134,15 +134,33 @@ async function refreshAccessToken(refreshToken) {
 }
 
 async function postJson(url, token, payload) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(20000),
-  })
-  if (!res.ok) throw new Error('HTTP ' + res.status)
-  return res.json()
-}
+    // 重试一次：Node 内置 fetch（undici）在连接被对端提前关闭时会抛内部断言
+    //   AssertionError [ERR_ASSERTION]: assert(!this.paused) at Parser.finish
+    // 这是 undici 的实现问题（连接复用时 Parser 状态错乱），不是我们的请求有误，
+    // 也不是「未登录/凭据过期」——把它当成后者会误导用户去重新登录。
+    // 单次网络抖动就整条失败太脆，所以对这类可重试错误重试一次。
+    let lastErr = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(20000),
+        })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        return await res.json()
+      } catch (e) {
+        lastErr = e
+        // 只在可重试错误上重试：undici 内部断言 / socket 提前关闭 / 连接重置 / 超时。
+        // HTTP 4xx（401/403 等）是确定性失败，重试没有意义。
+        const msg = String((e && e.message) || e)
+        const retriable = /ERR_ASSERTION|assert\(!this\.paused\)|Parser\.finish|other side closed|ECONNRESET|EPIPE|ETIMEDOUT|socket hang up|terminated|aborted/i.test(msg)
+        if (!retriable || attempt === 1) throw e
+      }
+    }
+    throw lastErr || new Error('request failed')
+  }
 
 // 依次尝试端点，全部失败抛错
 async function firstOk(urls, token, payload) {
@@ -220,4 +238,19 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.log(JSON.stringify({ ok: false, error: String(e && e.message || e) })); process.exit(1) })
+// 全局兜底：任何逃逸的异步异常（典型是 undici 的 Parser.finish 断言）都必须
+// 变成一行 JSON 而不是裸栈。调用方（providers/agy.mjs 的 execQuotaScript）是按
+// 「stdout 里有一个 JSON 对象」来解析的，裸栈会让它报 "no JSON output"，而把
+// 真正的原因（Node 内部断言）埋在 stderr 里 —— 用户看到的就是那句误导性的
+// 「Antigravity 未登录」。
+function emitFatal(e) {
+  const msg = String((e && e.stack) || (e && e.message) || e)
+  try {
+    console.log(JSON.stringify({ ok: false, error: 'quota script crashed: ' + msg.split('\n')[0] }))
+  } catch { /* stdout 已关闭：无处可写，只能退出 */ }
+  process.exit(1)
+}
+process.on('uncaughtException', emitFatal)
+process.on('unhandledRejection', emitFatal)
+
+main().catch(emitFatal)

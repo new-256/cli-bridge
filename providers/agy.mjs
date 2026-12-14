@@ -420,10 +420,18 @@ export default function defineProvider(deps = {}) {
             return { ok: false, ids: [], source: 'agy-quota', error: '额度脚本执行异常：' + String(e && e.message || e) }
           }
           if (!res || !res.ok) {
+            const raw = String((res && res.error) || 'unknown')
+            // 区分「凭据问题」与「网络/Node 内部问题」：它们的处理方式完全不同，
+            // 把后者说成前者会让人去重新登录，白折腾一轮。
+            // （真实事故：undici 的 Parser.finish 断言被误报成「Antigravity 未登录」。）
+            const isNetwork = /ERR_ASSERTION|Parser\.finish|other side closed|ECONNRESET|EPIPE|ETIMEDOUT|socket hang up|no JSON output|HTTP 5\d\d|crashed/i.test(raw)
+            const hint = isNetwork
+              ? '这是网络/运行时层面的失败（不是凭据问题）：多为 Node 内置 fetch（undici）在连接被提前关闭时'
+                + '抛出的内部断言，或临时网络抖动。可直接重试一次；若持续失败，检查代理/VPN 与 Google 端点连通性。'
+              : '常见原因：Antigravity 未登录（先在终端运行 agy 完成 OAuth）、凭据过期或端点不通。'
             return {
               ok: false, ids: [], source: 'agy-quota',
-              error: '未能从 agy 额度接口取到模型池：' + String((res && res.error) || 'unknown') +
-                '。常见原因：Antigravity 未登录（先在终端运行 agy 完成 OAuth）、凭据过期或网络不通。'
+              error: '未能从 agy 额度接口取到模型池：' + raw + '。' + hint
             }
           }
           const models = Array.isArray(res.models) ? res.models : []

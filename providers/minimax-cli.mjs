@@ -27,12 +27,12 @@ export function minimaxExeCandidates(env) {
   push(e.MINIMAX_BIN)
   push(e.MCODE_BIN)
   push('mcode')
-  const appdata = String(e.APPDATA || '')
-  if (appdata) push(appdata + '\\npm\\mcode.cmd')
-  const localappdata = String(e.LOCALAPPDATA || '')
-  if (localappdata) push(localappdata + '\\Microsoft\\WinGet\\Links\\mcode.exe')
-  return out
-}
+    const appdata = String(e.APPDATA || '')
+    if (appdata) push(appdata + '\\npm\\mcode.cmd')
+    const localappdata = String(e.LOCALAPPDATA || '')
+    if (localappdata) push(localappdata + '\\Microsoft\\WinGet\\Links\\mcode.exe')
+    return out
+  }
 
 /**
  * mcode 可执行前缀解析。

@@ -15,6 +15,14 @@ import defineOpencode from './opencode.mjs'
 // qwen 走 providers/_scaffold/provider-kit.mjs 声明式接入（118 行 vs 手写约 450 行）。
 // 若框架证明可用，其余待移植 CLI 照此接入。
 import defineQwen from './qwen.mjs'
+// 补齐参照项目里尚未移植的 6 家（0.5.0）。全部走声明式脚手架。
+// 本机可验证性：pi/dsh 可验证；zcode/qoder/cursor 未安装；trae 只有 GUI 无 headless。
+import definePi from './pi.mjs'
+import defineDsh from './dsh.mjs'
+import defineZcode from './zcode.mjs'
+import defineQoder from './qoder.mjs'
+import defineCursor from './cursor.mjs'
+import defineTrae from './trae.mjs'
 // ACP 传输声明（adapter 层）：只读数据，不执行任何 CLI；旧 provider 行为零改动。
 import { ACP_PROTOCOL, getAcpAdapter } from './acp/adapter.mjs'
 import { EXEC_PROTOCOL } from './acp/routing.mjs'
@@ -25,7 +33,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** 稳定顺序（家级灯渲染顺序 = 此顺序；新增项一律追加在末尾，不重排既有顺序）。 */
-export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax', 'qwen']
+export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax', 'qwen', 'pi', 'dsh', 'zcode', 'qoder', 'cursor', 'trae']
 
 /**
  * provider id → `preset/<dir>/` 目录名（**单一来源**）。
@@ -46,7 +54,13 @@ export const PRESET_DIRS = {
   claude: 'claude-first',
   codex: 'codex-first',
   minimax: 'minimax-first',
-  qwen: 'qwen-first'
+  qwen: 'qwen-first',
+  pi: 'pi-first',
+  dsh: 'dsh-first',
+  zcode: 'zcode-first',
+  qoder: 'qoder-first',
+  cursor: 'cursor-first',
+  trae: 'trae-first'
 }
 
 const defs = {
@@ -57,7 +71,13 @@ const defs = {
   mimo: defineMimo,
   minimax: defineMinimax,
   opencode: defineOpencode,
-  qwen: defineQwen
+  qwen: defineQwen,
+  pi: definePi,
+  dsh: defineDsh,
+  zcode: defineZcode,
+  qoder: defineQoder,
+  cursor: defineCursor,
+  trae: defineTrae
 }
 
 /**

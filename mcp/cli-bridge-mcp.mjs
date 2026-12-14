@@ -33,12 +33,22 @@ import * as claudeMcp from './providers/claude.mjs'
 import * as codexMcp from './providers/codex.mjs'
 import * as minimaxMcp from './providers/minimax.mjs'
 import * as qwenMcp from './providers/qwen.mjs'
+// 0.5.0：补齐参照项目里尚未移植的 6 家。
+import * as piMcp from './providers/pi.mjs'
+import * as dshMcp from './providers/dsh.mjs'
+import * as zcodeMcp from './providers/zcode.mjs'
+import * as qoderMcp from './providers/qoder.mjs'
+import * as cursorMcp from './providers/cursor.mjs'
+import * as traeMcp from './providers/trae.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.4.3'
+const SERVER_VERSION = '0.5.0'
 const PROTOCOL = '2024-11-05'
 
-const PROVIDERS = [agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp, minimaxMcp, qwenMcp]
+const PROVIDERS = [
+  agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp, minimaxMcp, qwenMcp,
+  piMcp, dshMcp, zcodeMcp, qoderMcp, cursorMcp, traeMcp
+]
 
 function detectHomeDir() {
   if (process.env.DSH_HOME) return process.env.DSH_HOME

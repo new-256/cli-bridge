@@ -341,12 +341,36 @@ export default function defineProvider(deps = {}) {
        * 唯一来源 = `mcode provider list --json`；失败必须 ok:false + 可操作原因，
        * 绝不返回 { ok:true, ids:[] }，也绝不编造模型清单。
        */
-      async refreshModels(settings, envArg) {
-        const s = descriptor.settings.normalize(settings)
-        const e = (envArg && typeof envArg === 'object') ? envArg : env
-        const r = await minimaxFetchModels(e, deps, s.binPath)
-        if (!r.ok) return { ok: false, ids: [], source: 'mcode-provider-list', error: r.error }
-        minimaxRememberModels(r.models)
+        async refreshModels(settings, envArg) {
+          const s = descriptor.settings.normalize(settings)
+          const e = (envArg && typeof envArg === 'object') ? envArg : env
+          const r = await minimaxFetchModels(e, deps, s.binPath)
+          if (!r.ok) {
+            // spawn ENOENT 有两种完全不同的原因，必须分开说，否则用户会去重装已经装好的东西：
+            //   ① 完全没装 mcode CLI
+            //   ② 装了 MiniMax Code 桌面版，但桌面版**不提供** mcode 命令行
+            //      （本机实测：主逻辑打包在 368MB 的 app.asar 里，无法作为命令调用；
+            //        resources 下的 mcode-tools/cli.mjs 是 connector 工具，不是主 CLI）
+            let hint = ''
+            const raw = String(r.error || '')
+            if (/ENOENT|not found|spawn/i.test(raw)) {
+              try {
+                const fs = deps.nodeFs
+                const local = String(e.LOCALAPPDATA || '')
+                const desktop = local + '\\Programs\\MiniMax Code\\MiniMax Code.exe'
+                if (fs && typeof fs.existsSync === 'function' && desktop && fs.existsSync(desktop)) {
+                  hint = ' 已检测到 MiniMax Code 桌面版，但它不提供 mcode 命令行入口，' +
+                    '所以桥接无法调用它。请安装独立 CLI：npm i -g @minimax/mcode，' +
+                    '或用官方 CLI 安装包，然后在设置里确认「可执行文件路径」或 MCODE_BIN。'
+                } else {
+                  hint = ' 本机未找到 mcode 命令行。请安装：npm i -g @minimax/mcode，' +
+                    '或在设置里填写「可执行文件路径」/ 设置 MCODE_BIN 环境变量。'
+                }
+              } catch { hint = '' }
+            }
+            return { ok: false, ids: [], source: 'mcode-provider-list', error: raw + hint }
+          }
+          minimaxRememberModels(r.models)
         const ids = r.models.map((m) => String(m.id))
         const labels = Object.create(null)
         for (const m of r.models) labels[m.id] = m.providerId && m.providerId !== 'minimax' ? m.id + '  [' + m.providerId + ']' : m.id
@@ -357,10 +381,29 @@ export default function defineProvider(deps = {}) {
         const bits = []
         bits.push(s.binPath ? 'bin=设置:' + s.binPath : 'bin=' + (minimaxExeCandidates(env)[0] || 'PATH:mcode'))
         bits.push(s.defaultModel ? 'model=' + s.defaultModel : 'model=(mcode 自决)')
-        bits.push('permission=' + s.permission)
-        const bk = minimaxBackupModelCount(s.backupModels)
-        if (bk) bits.push('backup=' + bk + '(手动可选，不自动切换)')
-        return bits.join(' · ')
+          bits.push('permission=' + s.permission)
+          const bk = minimaxBackupModelCount(s.backupModels)
+          if (bk) bits.push('backup=' + bk + '(手动可选，不自动切换)')
+          // 明确区分「没装 CLI」与「装了桌面版但桌面版不含 CLI」。
+          // 后者很常见且极易误判：桌面版装着、能正常用，但命令行里没有 mcode，
+          // 于是「拉取模型」报 spawn ENOENT，看起来像桥坏了。
+          try {
+            const fs = deps.nodeFs
+            if (fs && typeof fs.existsSync === 'function') {
+              const local = String(env.LOCALAPPDATA || '')
+              const desktop = local + '\\Programs\\MiniMax Code\\MiniMax Code.exe'
+              // 只看「真实存在且不是裸名 mcode」的候选
+              const hasCli = minimaxExeCandidates(env).some((c) => {
+                if (!c || c === 'mcode') return false
+                try { return fs.existsSync(c) } catch { return false }
+              })
+              if (!hasCli && desktop && fs.existsSync(desktop)) {
+                bits.push('⚠ 检测到 MiniMax Code 桌面版，但它不提供 mcode 命令行；'
+                  + '拉取模型需要独立 CLI（npm i -g @minimax/mcode 或官方 CLI 安装包）')
+              }
+            }
+          } catch { /* 诊断尽力而为，不影响主流程 */ }
+          return bits.join(' · ')
       }
     },
 

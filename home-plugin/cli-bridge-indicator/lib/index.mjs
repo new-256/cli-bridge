@@ -432,7 +432,10 @@ export function apply(ctx) {
             // 「点了拉取但永远拿不到」，而原因藏在一层依赖注入里。
             try {
               const nodeChild = await import('node:child_process')
-              d = createProvider(provider, { env: process.env, process, nodeChild })
+              // nodeFs 也要注入：诊断要判断「装了桌面版但没有 CLI」这类环境事实，
+              // 没有 fs 就只能说「找不到 mcode」，用户无从判断该装什么。
+              const nodeFs = await import('node:fs')
+              d = createProvider(provider, { env: process.env, process, nodeChild, nodeFs })
             } catch (e) {
               jsonRes(res, 200, { ok: false, provider: provider, error: 'provider load failed: ' + String(e && e.message || e) }); return
             }

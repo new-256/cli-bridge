@@ -1,0 +1,3 @@
+name: Trae 执行代理
+description: Trae 是 GUI 应用，没有 headless 模式，因此本 preset 不提供可执行的任务派发；仅保留调度位以便在面板中查看安装状态。若需要 Trae 的模型能力请改用其 API。
+order: 85
