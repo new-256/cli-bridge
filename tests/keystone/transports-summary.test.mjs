@@ -38,7 +38,8 @@ test('每个 provider 都能产出协议摘要（面板不会渲染空白）', (
     assert.equal(typeof s, 'object', id + ': 摘要必须是对象')
     // 至少要有一项，或者明确两项都为空（由 UI 显示「无可用调用」）
     if (!s.acp && !s.exec) {
-      assert.ok(['zcode', 'trae'].includes(id),
+      // zcode 已恢复（有 CLI + exec），只剩 trae 是真无调用方式
+      assert.ok(['trae'].includes(id),
         id + ': 没有任何调用方式，但不在已知的无 CLI 清单里 —— 请检查 transports 声明')
     }
   }
@@ -90,7 +91,8 @@ test('ACP 覆盖情况符合官方目录核对结论（13/17）', () => {
     const d = createProvider(id, { env: {} })
     return !!(d.transports && d.transports.acp)
   })
-  // 已知有三家没有 ACP：minimax（mcode 归属待确认）、dsh（宿主本身）、zcode/trae（无 CLI）
+  // 已知四家没有 ACP：minimax（mcode 归属待确认）、dsh（宿主本身）、
+  // zcode（app-server 是自有 ZCode Protocol，不是 ACP）、trae（无 CLI）
   const expectedNoAcp = ['minimax', 'dsh', 'zcode', 'trae']
   for (const id of expectedNoAcp) {
     assert.ok(!withAcp.includes(id), id + ': 不应声明 ACP（见 docs/PORTING-INTEL.md 核对表）')

@@ -76,11 +76,73 @@ test('声明了 npm 安装方式的，必须同时给出 package（否则无法�
 })
 
 test('无 CLI 的 provider 不得声明 install（避免给出必然失败的按钮）', () => {
-  // zcode / trae 只有 GUI，没有可安装的 CLI。
-  for (const id of ['zcode', 'trae']) {
+  // trae 只有 GUI，没有可安装的 CLI。
+  //
+  // ⚠ zcode 不在这个清单里 —— 2026-12-15 实测发现它有 CLI，
+  // 就在桌面安装目录：%ProgramFiles%\ZCode\resources\glm\zcode.cjs（v0.18.4）。
+  // 之前判成「只有 GUI」是因为它不在常见路径（LOCALAPPDATA\Programs）下。
+  for (const id of ['trae']) {
     const d = createProvider(id, { env: {} })
     assert.equal(d.install, null, id + ': 无 CLI 的 provider 不应声明 install')
     assert.ok(/NO_CLI|NO_HEADLESS/.test(String(d.unavailableStatus)),
       id + ': 状态码应表明「无命令行」，实际 ' + d.unavailableStatus)
   }
+})
+
+test('zcode 必须有可执行入口（它随桌面版分发，不是无 CLI）', () => {
+  const d = createProvider('zcode', { env: {} })
+  // 有 install 声明（manual，随桌面版装）
+  assert.ok(d.install, 'zcode 应声明 install（manual：随桌面版分发）')
+  assert.equal(d.install.kind, 'manual', 'zcode 没有独立 npm 包，应为 manual')
+  // 有 exec 传输（-p 无头执行）
+  assert.ok(d.transports && d.transports.exec, 'zcode 应有 exec 传输')
+  assert.ok(Array.isArray(d.versionProbeNames) && d.versionProbeNames.length > 0,
+    'zcode 应给出探测名（裸名 zcode 不在 PATH 上，必须给真实路径）')
+})
+
+test('self-update 方式必须声明 bin，且不能被当成 npm 包去查最新版', () => {
+  // mimo 是唯一用 self-update 的：它由独立安装器分发，自带 `mimo upgrade`。
+  // 真实事故：它的 install 一度被错写成 @minimax-ai/code（MiniMax 的 mcode），
+  // 点「升级」装的是另一个产品，本地版本纹丝不动。
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    const spec = normalizeInstallSpec(d.install)
+    if (!spec || spec.kind !== 'self-update') continue
+    assert.ok(spec.bin, id + ': self-update 必须声明 bin（要跑哪个可执行文件升级）')
+    assert.ok(Array.isArray(spec.updateArgs) && spec.updateArgs.length > 0,
+      id + ': self-update 应声明 updateArgs（升级子命令）')
+    // 不得同时挂 npm 包名 —— 那会让版本比较跑到别的产品线上
+    assert.equal(spec.package, undefined,
+      id + ': self-update 不应再声明 package（会造成版本比较串线）')
+  }
+})
+
+test('版本比较源与产品对齐：不把别的产品的包当成本产品的版本线', () => {
+  // 真实事故：mimo（小米 MiMoCode）的版本一度被拿去和 @minimax-ai/code
+  // （MiniMax 的 mcode）比较，得出「0.1.18 → 0.8.8 有更新」的错误结论。
+  // 两家是不同产品。
+  //
+  // 判据：声明了 versionSource:null 的 provider，其 install 不得是 npm 方式
+  // （二者语义冲突：既说没有可比版本源，又给了一个 npm 包去比）。
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    if (d.versionSource !== null) continue
+    const spec = normalizeInstallSpec(d.install)
+    assert.ok(!spec || spec.kind !== 'npm',
+      id + ': 声明了 versionSource:null（无可比版本源）却又用 npm 安装方式 —— 语义冲突')
+  }
+})
+
+test('mimo 与 minimax 必须是两个独立产品（防止再次混淆）', () => {
+  const mimo = createProvider('mimo', { env: {} })
+  const minimax = createProvider('minimax', { env: {} })
+  // 可执行文件不同
+  assert.notEqual(mimo.exeName, minimax.exeName,
+    'mimo（小米 MiMoCode）与 minimax（MiniMax Code）的可执行文件必须不同')
+  // 安装方式不同
+  const ms = normalizeInstallSpec(mimo.install)
+  const xs = normalizeInstallSpec(minimax.install)
+  assert.equal(ms.kind, 'self-update', 'mimo 用自升级')
+  assert.equal(xs.kind, 'npm', 'minimax 用 npm')
+  assert.notEqual(ms.bin, xs.bin, '两者的可执行文件名应不同')
 })

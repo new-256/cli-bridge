@@ -9,6 +9,58 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.7.1] - 2026-12-15
+
+### Fixed（点击安装 Qoder 提示失败，但实际装成功了）
+
+**两层原因，都真实存在**：
+
+1. **探测路径少了一层目录**。官方安装脚本的落点是
+   `%USERPROFILE%\.qoder\bin\qodercli\qodercli.exe` —— 注意中间那个
+   `qodercli` 目录。之前只找 `...\bin\qodercli.exe`，所以永远探不到。
+   更糟的是 `...\bin\qodercli` 这个**目录**本身存在，被当成了可执行文件。
+
+2. **没有排除目录**。`existsSync` 对目录也返回 true，于是把目录当 CLI 去
+   spawn，结果是「装了但探测不到」。
+
+修法：补上真实落点、并在解析时用 `statSync` 显式跳过目录（只认文件）。
+
+**实测**：官方脚本确实装成功了 `Qoder CLI v1.1.112`，修复后面板正确显示
+`qoder 1.1.112`。
+
+### Fixed（点升级 mimo 没反应）—— 这是个产品混淆
+
+**根因**：我把 **mimo（小米 MiMoCode）** 和 **minimax（MiniMax Code）**
+当成了同一个产品。
+
+| | mimo | minimax |
+| --- | --- | --- |
+| 可执行文件 | `mimo`（`~/.mimocode/bin/mimo.exe`） | `mcode` |
+| 分发方式 | 独立安装器 | npm `@minimax-ai/code` |
+| 升级方式 | 自带 `mimo upgrade` | npm 升级 |
+
+之前 mimo 的 `install` 声明错写成 `@minimax-ai/code`，所以点「升级」跑的是
+`npm i -g @minimax-ai/code` —— 装的是**另一个产品**，本地 mimo 纹丝不动。
+版本比较也串了线，把 `0.1.18 → 0.8.8` 显示成「有更新」，而 mimo 实际早已最新。
+
+修法：
+- mimo 改用 `self-update` 安装方式（跑 `mimo upgrade`），并新增这条方式的实现
+- 声明 `versionSource: null` —— 它的版本号语义是插件版本，
+  npm 上同名包属另一条产品线，不可比；面板只显示版本、不给升级按钮
+- `versionProbeNames` 补上 `~/.mimocode/bin/mimo.exe`（不在 PATH 也不在 npm 全局目录）
+
+**实测**：`mimo upgrade` 返回 `0.1.18 is already installed` —— 确认它本来就是最新。
+
+### 顺带确认
+- codex 从 `0.175.0` 升到 `0.177.4`（升级按钮确实生效）
+- minimax 的 `mcode 0.8.8` 已装好可用
+
+### 测试
+785 tests / 782 pass / 0 fail / 3 skip。新增三条闸门：
+- `self-update` 方式必须声明 `bin`，且不得同时挂 npm 包名
+- `versionSource:null` 与 npm 安装方式语义冲突，不得共存
+- **mimo 与 minimax 必须是两个独立产品**（可执行文件名、安装方式都不同）
+
 ## [0.7.0] - 2026-12-15
 
 ### Fixed（一键安装全部失败：`spawn EINVAL`）

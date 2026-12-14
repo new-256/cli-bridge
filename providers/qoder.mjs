@@ -10,7 +10,7 @@
 // 只给一个不生效 —— 这是 qoder 独有的双开关，照抄参照项目。
 //
 // 本机状态：**未安装**（2026-12-14 实测无 qodercli）。run 路径未验证。
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { defineProvider } from './_scaffold/provider-kit.mjs'
 import { createStatusEngine, createRunner } from '../core/bridge-kit.mjs'
@@ -25,6 +25,12 @@ export function qoderExeCandidates(env) {
   if (home) {
     push(joinPath(home, '.qoder', 'bin', 'qodercli.exe'))
     push(joinPath(home, '.qoder', 'bin', 'qodercli'))
+    // ⚠ 官方安装脚本的真实落点（2026-12-15 实测，v1.1.112）：
+    //   %USERPROFILE%\.qoder\bin\qodercli\qodercli.exe
+    // 注意多一层 qodercli 目录。之前只找 ...\bin\qodercli.exe，永远探不到已装的
+    // Qoder CLI —— 面板会一直显示「未安装」，哪怕安装其实成功了。
+    push(joinPath(home, '.qoder', 'bin', 'qodercli', 'qodercli.exe'))
+    push(joinPath(home, '.qoder', 'bin', 'qodercli', 'qodercli'))
   }
   const appdata = String(e.APPDATA || '')
   if (appdata) push(joinPath(appdata, 'npm', 'qodercli.cmd'))
@@ -34,15 +40,42 @@ export function qoderExeCandidates(env) {
   return out
 }
 
+/**
+ * qodercli 的版本探测名清单。
+ *
+ * 按优先级：官方安装脚本的真实落点 → 裸名。
+ * 写不存在的路径没有副作用（探测时 ENOENT 跳过）。
+ */
+export function qoderProbeNames() {
+  const out = []
+  const e = (typeof process !== "undefined" && process.env) || {}
+  const home = String(e.USERPROFILE || e.HOME || "")
+  if (home) {
+    // 官方安装脚本（qoder.com/install.ps1）实测落点，v1.1.112 验证过
+    out.push(joinPath(home, ".qoder", "bin", "qodercli", "qodercli.exe"))
+    out.push(joinPath(home, ".qoder", "bin", "qodercli", "qodercli"))
+  }
+  out.push("qodercli")
+  return out
+}
+
 export function qoderResolveExePrefix(env, binPath) {
   const e = env || {}
   const node = process.execPath || 'node'
   const explicit = String(binPath || '').trim()
   if (explicit) return /\.(mjs|cjs|js)$/i.test(explicit) ? [node, explicit] : [explicit]
+  // ⚠ 必须排除**目录**：官方安装脚本会建出 ~/.qoder/bin/qodercli（目录）和
+  // ~/.qoder/bin/qodercli/qodercli.exe（真可执行）。只判 existsSync 会把目录
+  // 当成可执行文件，spawn 时 EACCES/ENOEXEC，表现为「装了但探测不到」。
   for (const c of qoderExeCandidates(e)) {
     if (!c || c === 'qodercli') continue
     try {
-      if (existsSync(c)) return /\.(mjs|cjs|js)$/i.test(c) ? [node, c] : [c]
+      if (!existsSync(c)) continue
+      // 目录不是可执行文件，跳过（继续找它下面的 .exe）
+      let st = null
+      try { st = statSync(c) } catch { st = null }
+      if (st && typeof st.isDirectory === 'function' && st.isDirectory()) continue
+      return /\.(mjs|cjs|js)$/i.test(c) ? [node, c] : [c]
     } catch { /* 继续 */ }
   }
   return ['qodercli']
@@ -72,6 +105,16 @@ export default function defineQoder(deps) {
         verified: null },
       exec: { protocol: 'json-lines' }
     },
+
+    /**
+     * 版本探测名 —— 含官方安装脚本的真实落点。
+     *
+     * 只靠 exeName `qodercli` 探不到：它可能不在 PATH 上（安装脚本只提示
+     * "restart your terminal to pick up PATH changes"），而真实可执行在
+     *   %USERPROFILE%\.qoder\bin\qodercli\qodercli.exe
+     * 注意那个多出来的 qodercli 目录层级。
+     */
+    versionProbeNames: qoderProbeNames(),
 
     runExtraProps: {
       permissionMode: {

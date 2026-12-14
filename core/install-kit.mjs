@@ -15,8 +15,13 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-/** 支持的安装方式。 */
-export const INSTALL_KINDS = ['npm', 'powershell', 'winget', 'manual']
+/**
+ * 支持的安装方式。
+ *
+ * `self-update` 是给「自带升级命令」的 CLI 用的（如 `mimo upgrade`）。
+ * 这类产品不在 npm 全局目录里，跑 npm i -g 装的是别的东西 —— 必须用它自己的命令。
+ */
+export const INSTALL_KINDS = ['npm', 'powershell', 'winget', 'self-update', 'manual']
 
 /**
  * 规范化一个 provider 的 install 声明。
@@ -38,6 +43,7 @@ export function normalizeInstallSpec(spec) {
   if (str(spec.note)) out.note = str(spec.note)
   if (str(spec.verify)) out.verify = str(spec.verify)
   if (str(spec.bin)) out.bin = str(spec.bin)
+  if (Array.isArray(spec.updateArgs)) out.updateArgs = spec.updateArgs.map((a) => String(a)).filter(Boolean)
 
   // 每种方式必须有它能用的字段，否则声明是残的 —— 响亮失败，不要到执行时才炸。
   if (kind === 'npm' && !out.package) {
@@ -48,6 +54,9 @@ export function normalizeInstallSpec(spec) {
   }
   if (kind === 'winget' && !out.package) {
     throw new Error('install: winget 方式必须声明 package（winget 包 id）')
+  }
+  if (kind === 'self-update' && !out.bin) {
+    throw new Error('install: self-update 方式必须声明 bin（要运行哪个可执行文件来升级）')
   }
   out.args = out.args || []
   return out
@@ -108,7 +117,32 @@ export function buildInstallCommand(spec, env) {
   if (s.kind === 'manual') {
     return { argv: null, shell: false, display: s.note || '按官方文档手动安装', manual: true }
   }
+  if (s.kind === 'self-update') {
+    // CLI 自带的升级命令。argv 首项是命令名，由调用方的 exePrefix 解析后替换成
+    // 真实路径（见 resolveSelfUpdateArgv）。
+    const args = s.updateArgs && s.updateArgs.length ? s.updateArgs : ['upgrade']
+    const display = s.bin + ' ' + args.join(' ')
+    return { argv: [s.bin].concat(args), shell: false, display, selfUpdate: true }
+  }
   throw new Error('install: 未知安装方式 ' + JSON.stringify(s.kind))
+}
+
+/**
+ * 把 self-update 的 argv 首项换成真实可执行路径。
+ *
+ * 为什么需要这一步：`mimo upgrade` 里的 mimo 在 PATH 上可能是 .cmd/.ps1 垫片，
+ * 直接 spawn 会 EINVAL（与 npm 同一个坑）。调用方传入已解析好的前缀，
+ * 这里做替换，让 install-kit 不必知道各家怎么找可执行文件。
+ *
+ * @param {{argv:string[]}} cmd buildInstallCommand 的返回值
+ * @param {string[]} exePrefix 已解析的可执行前缀（如 [node, script.js]）
+ */
+export function resolveSelfUpdateArgv(cmd, exePrefix) {
+  if (!cmd || !cmd.selfUpdate) return cmd
+  const prefix = Array.isArray(exePrefix) && exePrefix.length ? exePrefix : null
+  if (!prefix) return cmd
+  const rest = Array.isArray(cmd.argv) ? cmd.argv.slice(1) : []
+  return Object.assign({}, cmd, { argv: prefix.concat(rest) })
 }
 
 /**

@@ -182,6 +182,8 @@ export function defineProvider(spec, deps) {
     install: s.install || null,
     // 版本探测时额外要试的命令名（exeName 不一定等于用户 PATH 上的命令）。
     versionProbeNames: Array.isArray(s.versionProbeNames) ? s.versionProbeNames.slice() : null,
+    // 版本比较源：null 表示「没有可比的中央版本源」（面板不提示升级）。
+    versionSource: s.versionSource === undefined ? undefined : s.versionSource,
 
     // 工具执行逻辑：未声明时由调用方（bridge-kit）走通用路径
     runToolLogic: s.runToolLogic || null,

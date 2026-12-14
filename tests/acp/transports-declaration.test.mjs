@@ -90,7 +90,8 @@ test('已知支持 ACP 的四家都声明了，且 resolveTransport 选 acp', ()
     // minimax / dsh / zcode / trae 没有 ACP 入口：
     //   minimax —— mcode 的 ACP 支持未确认（官方目录里的 mcode 可能是 Minion Code，非同一产品）
     //   dsh     —— 本插件的宿主，不是被桥接的 ACP server
-    //   zcode   —— 只有 GUI 客户端，无 CLI
+    //   zcode   —— 有 CLI（zcode.cjs，实测 0.18.4），但它的 app-server 是自有
+    //              ZCode Protocol，不是 JSON-RPC 2.0 的 ACP
     //   trae    —— 只有 GUI，无 headless
     const noAcp = PROVIDER_IDS.filter((id) => !ACP_CAPABLE.includes(id))
     for (const id of noAcp) {

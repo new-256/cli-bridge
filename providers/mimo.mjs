@@ -33,11 +33,32 @@ export { mimoCandidateExePaths, resolveMimoExePrefix, parseMimoModels, fetchMimo
 // engine.resolveTarget（cwd + sessionId）完成，backend 恒 null。
 const DEFAULT_TIMEOUT_SEC = 600
 
-/**
- * 备用模型清单归一（六家同一语义；各 provider 自带副本以遵守沙箱"同作用域、禁止跨文件 import"纪律）。
- * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
- */
-function normalizeBackupModels(raw) {
+ /**
+  * 备用模型清单归一（六家同一语义；各 provider 自带副本以遵守沙箱"同作用域、禁止跨文件 import"纪律）。
+  * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
+  */
+ /**
+  * mimo 的版本探测名清单。
+  *
+  * mimo（小米 MiMoCode）由独立安装器装到 %USERPROFILE%\.mimocode\bin\mimo.exe，
+  * 既不在 npm 全局目录，也不一定在 PATH 上。只写裸名 mimo 会探不到，
+  * 面板就会一直显示「未安装」，哪怕它明明装着并能跑。
+  *
+  * 写不存在的路径没有副作用（探测时 ENOENT 跳过）。
+  */
+ function buildMimoProbeNames() {
+  const out = ["mimo"]
+  // 模块级作用域只能用 process.env（deps 是 defineProvider 的参数，这里够不到）
+  const e = (typeof process !== 'undefined' && process.env) || {}
+  const home = String(e.USERPROFILE || e.HOME || "")
+  if (home) {
+   out.unshift(home + "\\.mimocode\\bin\\mimo.exe")
+   out.push(home + "\\.mimocode\\bin\\mimo")
+  }
+  return out
+ }
+
+ function normalizeBackupModels(raw) {
   if (Array.isArray(raw)) raw = raw.join(',')
   const text = typeof raw === 'string' ? raw : ''
   const out = []
@@ -348,11 +369,43 @@ export default function defineProvider(deps = {}) {
     // 一键安装声明（core/install-kit.mjs 消费）。
     // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
     install: {
-      kind: 'npm',
-      package: '@minimax-ai/code',
-      bin: 'mcode',
-      note: "MiniMax Code 命令行。注意：桌面版不含 CLI，必须装这个独立包。"
+      // ⚠ 事实修正（2026-12-15 实测）：mimo 是**小米 MiMoCode**，不是 MiniMax。
+      // 之前这里错写成 @minimax-ai/code（那是 MiniMax 的 mcode），导致点「升级」
+      // 跑的是 npm install -g @minimax-ai/code —— 装的是另一个产品，
+      // 本地 mimo 版本纹丝不动。
+      //
+      // 真实情况：
+      //   • mimo 由独立安装器装到 ~/.mimocode/bin/mimo.exe（不在 npm 全局目录）
+      //   • 它自带升级命令：`mimo upgrade`
+      // 所以用 self-update 方式，跑它自己的升级命令。
+      kind: 'self-update',
+      bin: 'mimo',
+      updateArgs: ['upgrade'],
+      note: 'MiMoCode（小米）由独立安装器分发，自带 `mimo upgrade` 自升级。' +
+        '首次安装请用官方安装器；本按钮只负责把已装的版本升到最新。'
     },
+    /**
+     * 版本比较用的 npm 包 —— 必须是**这个产品自己的包**。
+     *
+     * ⚠ 这里不声明 npm 包，因为 mimo 的版本号语义是「插件版本」：
+     *   • ~/.mimocode/package.json 里记的是 @mimo-ai/plugin 的版本
+     *   • `mimo upgrade` 判定"已是最新"比对的也是这个
+     *   • npm 上 mimocode@0.38.9 是**另一个包**（不是这个 CLI 的版本线）
+     *
+     * 之前把它错配成 @minimax-ai/code（MiniMax 的 mcode），导致面板显示
+     * "0.1.18 → 0.8.8 有更新"，而实际 mimo 早就说自己是 0.1.18 最新 ——
+     * 拿两个不同产品比版本号，结论必然是错的。
+     *
+     * 不声明就表示「没有可比的中央版本源」，面板只显示本地版本、不提示升级。
+     */
+    versionSource: null,
+    /**
+     * 版本探测名 —— 必须含真实安装路径。
+     *
+     * mimo 由独立安装器装到 %USERPROFILE%\.mimocode\bin\mimo.exe，
+     * **不在** npm 全局目录也不一定在 PATH 上。只写裸名 'mimo' 会探不到。
+     */
+    versionProbeNames: buildMimoProbeNames(),
     settings: {
       keys: ['defaultModel', 'backupModels'],
       defaults: () => ({ defaultModel: '', backupModels: '' }),

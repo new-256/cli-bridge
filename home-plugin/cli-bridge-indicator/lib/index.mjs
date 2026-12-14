@@ -28,7 +28,7 @@ import { PROVIDER_IDS, createProvider } from '../../../providers/registry.mjs'
 import { MCP_BRIDGE_STALE_MS, normalizeMcpBridge, projectName } from '../../../core/bridge-kit.mjs'
 // 一键安装：声明在 provider 描述符里（providers/<id>.mjs 的 install 字段），
 // 执行逻辑在这里，UI 只负责点按钮 —— 命令文本不硬编码在客户端。
-import { normalizeInstallSpec, buildInstallCommand, summarizeInstallOutput } from '../../../core/install-kit.mjs'
+import { normalizeInstallSpec, buildInstallCommand, summarizeInstallOutput, resolveSelfUpdateArgv } from '../../../core/install-kit.mjs'
 // 版本探测：决定总设置页每家显示「安装按钮 / 版本号 / 升级按钮」。
 import { probeLocalVersion, probeNpmLatest, decideVersionState } from '../../../core/version-kit.mjs'
 import { settingsView, parseSettingsBody, readSettingsFile, writeSettingsFile, SETTINGS_FILE_NAME, effectiveSettings, schedulingOf } from './settings.mjs'
@@ -519,11 +519,16 @@ export function apply(ctx) {
             // 只有 npm 安装方式才有可比的「最新版」。manual / powershell 没有中央版本源，
             // 不报「有更新」——不确定比谎报更糟。
             let latest = null
-            let latestErr = null
-            if (spec && spec.kind === 'npm' && spec.package) {
-              const r = await probeNpmLatest(spec.package, {})
-              if (r.ok) latest = r.latest
-              else latestErr = r.error
+              let latestErr = null
+              // versionSource === null：provider 明确声明「没有可比的中央版本源」。
+              // 典型是 mimo —— 它的版本号语义是插件版本，npm 上同名包是另一个产品线，
+              // 拿它比对版本会得出「0.1.18 → 0.8.8 有更新」这种错误结论。
+              // 不查 → latest 保持 null → 面板只显示本地版本，不给升级按钮。
+              const noVersionSource = d && d.versionSource === null
+              if (!noVersionSource && spec && spec.kind === 'npm' && spec.package) {
+                const r = await probeNpmLatest(spec.package, {})
+                if (r.ok) latest = r.latest
+                else latestErr = r.error
             }
             const dec = decideVersionState({ installed: local.installed, local: local.version, latest })
             return {
@@ -600,6 +605,20 @@ export function apply(ctx) {
             let cmd = null
             try {
               cmd = buildInstallCommand(spec, process.env)
+              // self-update 方式：把命令名换成真实可执行路径。
+              // `mimo upgrade` 里的 mimo 在 PATH 上是 .exe/.ps1 垫片，直接 spawn
+              // 会 EINVAL（与 npm.cmd 同一个坑）。用 provider 自己的解析器拿真实路径。
+              if (cmd.selfUpdate) {
+                let prefix = null
+                try {
+                  const cands = versionProbeCandidates(provider, d)
+                  if (cands.length) prefix = cands[0]
+                } catch (e) { prefix = null }
+                if (prefix) {
+                  const resolved = resolveSelfUpdateArgv(cmd, prefix)
+                  cmd = resolved
+                }
+              }
             } catch (e) {
               jsonRes(res, 200, { ok: false, provider, error: String(e && e.message || e) })
               return
@@ -750,8 +769,18 @@ function versionProbeCandidates(id, d) {
   // 0) provider 自己声明的探测名清单（优先级最高，覆盖 exeName 与用户 PATH 不一致的情况）
   const declared = Array.isArray(d.versionProbeNames) ? d.versionProbeNames : []
   for (const n of declared) {
-    const v = String(n || '').trim()
-    if (v) push([v])
+    // 允许两种形态：
+    //   字符串          → 裸命令名或单文件路径，包成 [v]
+    //   数组            → 已解析好的前缀（如 [node, zcode.cjs]），原样使用
+    // 数组形态是必需的：.cjs/.js 在 Windows 上没有文件关联，直接 spawn 会
+    // 立刻退出且无输出（探测报 "no output"），必须经 node 跑。
+    if (Array.isArray(n)) {
+      const parts = n.map((x) => String(x == null ? '' : x)).filter(Boolean)
+      if (parts.length) push(parts)
+    } else {
+      const v = String(n || '').trim()
+      if (v) push([v])
+    }
   }
 
   // 1) provider 自己的解析器（能处理 node + bin.js 的组合）
