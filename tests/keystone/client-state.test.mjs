@@ -90,3 +90,49 @@ test('CliCards 的数组型 state 用下标访问', () => {
   assert.match(fn, /const\s+dragState\s*=\s*drag\[0\]/, 'dragState 应取自 drag[0]')
   assert.match(fn, /const\s+setDrag\s*=\s*drag\[1\]/, 'setDrag 应取自 drag[1]')
 })
+
+test('CliCards 必须按 props.ord 排序（否则拖动看起来没保存）', () => {
+  // 真实事故（2026-12-15）：卡片直接按版本路由返回的顺序渲染，那是
+  // PROVIDER_IDS 的固定声明序。拖动只改了本地 rows，切回设置重新拉列表后
+  // 又按固定序显示 —— 用户看到的就是「拖动保存后卡片又回原位」。
+  const src = readFileSync(CLIENT, 'utf8')
+  const fn = sliceFunction(src, 'CliCards')
+  assert.ok(fn, '应存在 CliCards 组件')
+
+  assert.match(fn, /const\s+ord\s*=\s*Array\.isArray\(props\.ord\)/,
+    'CliCards 应读取 props.ord 作为排序依据')
+  assert.match(fn, /rankOf\[/, 'CliCards 应按 ord 建立名次映射')
+  assert.match(fn, /\.sort\(function \(a, b\)/, 'CliCards 应对 rows 排序后再渲染')
+  // 关键：list 必须来自 rawList 的排序结果，而不是 rawList 本身
+  assert.match(fn, /const\s+list\s*=\s*rawList\.slice\(\)\.sort/,
+    'list 应由 rawList 排序得到，不能直接等于 rows')
+})
+
+test('启用与排序必须即时提交，且失败时回滚', () => {
+  const src = readFileSync(CLIENT, 'utf8')
+  // 提交函数存在
+  assert.match(src, /const\s+commitScheduling\s*=\s*function/,
+    '应有 commitScheduling（只提交 _scheduling，不碰偏好）')
+  assert.match(src, /body:\s*JSON\.stringify\(\{\s*_scheduling:/,
+    'commitScheduling 只发 _scheduling')
+  // 失败回滚
+  assert.match(src, /setDisp\(\{\s*ord:\s*prevOrd,\s*enabled:\s*prevEnabled\s*\}\)/,
+    '提交失败时应回滚到提交前的顺序与启用集合')
+  // 两处都调用
+  assert.match(src, /commitScheduling\(prevOrd, en, prevOrd, prevEnabled\)/,
+    'dispToggle 应即时提交')
+  assert.match(src, /commitScheduling\(nextOrd\.slice\(\), prevEnabled, prevOrd, prevEnabled\)/,
+    'dispReorder 应即时提交')
+})
+
+test('版本列表必须有前端缓存（避免切 tab 重拉）', () => {
+  const src = readFileSync(CLIENT, 'utf8')
+  assert.match(src, /let VERSIONS_CACHE\s*=/, '应有模块级 VERSIONS_CACHE')
+  assert.match(src, /VERSIONS_TTL_MS/, '应有缓存 TTL')
+  const fn = sliceFunction(src, 'CliCards')
+  // 有新鲜缓存时直接返回，不发请求
+  assert.match(fn, /if \(!force && fresh\)/, '有新鲜缓存时不应发请求')
+  // 已有数据时不切 loading（避免闪烁）
+  assert.match(fn, /phase:\s*rows\s*\?\s*"done"\s*:\s*"loading"/,
+    '已有数据时不应切到 loading 态（会闪成「探测中…」）')
+})

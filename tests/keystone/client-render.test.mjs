@@ -218,7 +218,9 @@ test('SettingsPanel 已加载态真渲染不抛错，且 v2 结构齐全', { ski
   assert.ok(html.includes('备用模型'), 'selected provider fields rendered')
   assert.ok(html.includes('三形态生效面'), 'matrix card rendered')
   // 动作区
-  assert.ok(html.includes('保存全部'), 'save action rendered')
+    // 按钮文案 2026-12-15 从「保存全部」改为「保存偏好」：
+    // 启用开关与拖动排序已即时生效，这个按钮现在只管各家偏好（模型/bin 路径等）。
+    assert.ok(html.includes('保存偏好'), 'save-preferences action rendered')
 })
 
 test('选中总设置时渲染调度卡而非 provider 卡，矩阵不出现', { skip: SKIP }, () => {

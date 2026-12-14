@@ -9,6 +9,55 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.4] - 2026-12-15
+
+### Fixed（拖动保存后切回去卡片又回原位置）
+
+**根因**：卡片**根本没有按优先级排序**。
+
+`CliCards` 直接拿 `/cli-bridge/versions` 返回的数组渲染，而那个路由是按
+`PROVIDER_IDS` 的**固定声明序**输出的，与用户的优先级无关。
+拖动只改了本地 `rows`，一旦重新拉取（切 tab、刷新）就按固定序重排回来。
+
+后端其实一直是好的 —— 实测 round-trip：
+```
+初始 priority:  agy,codebuddy,mimo,...
+拖动后:         copilot,agy,codebuddy,...
+重读 priority:  copilot,agy,codebuddy,...   ← 顺序保住了
+```
+问题纯粹在前端没消费它。
+
+修法：`CliCards` 接收 `props.ord`，建名次映射后对 `rows` 排序；
+不在 `ord` 里的保持原序排在末尾（避免卡片凭空消失）。
+
+### Changed（排序/启用即时生效，无需点保存）
+
+新增 `commitScheduling()`：只提交 `_scheduling`（启用集合 + 优先级），
+不碰各家偏好。拖动与勾选后**自动提交**。
+
+- 成功：用后端回显校准本地（后端会补全漏写的 id、过滤未知 id）
+- 失败：**回滚到提交前的状态**并报错 —— 不能让界面与实际配置不一致
+
+「保存全部」按钮相应改名为**「保存偏好」**（它现在只管模型/bin 路径等），
+并加了 tooltip 说明「启用与排序已即时生效」。
+
+### Fixed（每次切设置都重新拉列表，体感差）
+
+在「总设置」与各家详情 tab 之间切换会卸载并重新挂载 `CliCards`，
+每次回来都重新拉 `/cli-bridge/versions` —— 那要 spawn 十几个 `--version`
+子进程，期间显示「探测中…」再闪一下。
+
+修法：
+- **模块级缓存**（60s，与后端一致）：有缓存时零等待直接渲染，后台静默刷新
+- **已有数据时不切 loading 态**：不再闪成「探测中…」，旧列表保持到新数据到达
+- 点「重新探测」仍强制刷新
+
+### 测试
+794 tests / 791 pass / 0 fail / 3 skip。新增三条闸门：
+- `CliCards` 必须按 `props.ord` 排序（`list` 由 `rawList.sort` 得到）
+- 启用/排序必须即时提交，且失败时回滚
+- 版本列表必须有前端缓存，且已有数据时不切 loading
+
 ## [0.8.3] - 2026-12-15
 
 ### Changed（移除「调度 · 启用与优先级」卡）

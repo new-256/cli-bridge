@@ -576,6 +576,18 @@ window.__ModuleLoader__.load({
     //   2. 拖动用原生 HTML5 draggable + dragover 占位，不引第三方库（零依赖红线）。
     //   3. 顺序持久化：拖动结束调用 onReorder(新顺序)，由父组件写进设置。
     //   4. 安装走异步任务 + 轮询，卡片内显示进度条与实时输出尾部。
+    /**
+     * 版本列表的前端缓存（模块级，跨组件挂载存活）。
+     *
+     * 为什么需要：在「总设置」与各家详情 tab 之间切换会卸载并重新挂载 CliCards，
+     * 每次回来都重新拉 /cli-bridge/versions —— 那要 spawn 十几个 --version 子进程，
+     * 期间界面显示「探测中…」并闪一下。用户体感是「每次切换都在重新加载」。
+     *
+     * 策略：挂载时若有缓存就立刻渲染（零等待），同时后台静默刷新一次；
+     * 点「重新探测」强制刷新。TTL 60s 与后端缓存一致。
+     */
+    let VERSIONS_CACHE = { at: 0, rows: null };
+    const VERSIONS_TTL_MS = 60000;
     function CliCards(props) {
       const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
         const st = react.useState({ phase: "idle", rows: null, err: null });
@@ -598,15 +610,30 @@ window.__ModuleLoader__.load({
       const setDrag = drag[1];
 
       const load = function (force) {
-        set({ phase: "loading", rows: rows, err: null });
+        // 有新鲜缓存且非强制刷新 → 直接用，不发请求（切 tab 回来零等待）
+        const fresh = VERSIONS_CACHE.rows && (Date.now() - VERSIONS_CACHE.at) < VERSIONS_TTL_MS;
+        if (!force && fresh) {
+          set({ phase: "done", rows: VERSIONS_CACHE.rows, err: null });
+          return;
+        }
+        // 已有数据时不要切到 loading 态 —— 那会让列表闪成「探测中…」再回来。
+        // 保留旧行，等新数据到了再替换（用户看不到空白）。
+        set({ phase: rows ? "done" : "loading", rows: rows, err: null });
         fetch("/cli-bridge/versions" + (force ? "?force=1" : "")).then(function (r) { return r.json(); })
           .then(function (j) {
             if (!j || !j.ok) { set({ phase: "done", rows: null, err: (j && j.error) || "load failed" }); return; }
-            set({ phase: "done", rows: j.providers || [], err: null });
+            const next = j.providers || [];
+            VERSIONS_CACHE = { at: Date.now(), rows: next };
+            set({ phase: "done", rows: next, err: null });
           })
           .catch(function (e) { set({ phase: "done", rows: null, err: String(e && e.message || e) }); });
       };
-      react.useEffect(function () { if (!rows && state.phase === "idle") load(false); }, []);
+      react.useEffect(function () {
+        // 挂载时：有缓存立刻渲染；然后后台静默刷新一次（不显示 loading）。
+        // 这样切 tab 回来是即时可见的，同时又不会长期显示过期版本。
+        if (VERSIONS_CACHE.rows) set({ phase: "done", rows: VERSIONS_CACHE.rows, err: null });
+        if (state.phase === "idle") load(false);
+      }, []);
 
       // 轮询某家的安装进度。任务结束后停止并刷新版本。
       const poll = function (id) {
@@ -674,7 +701,26 @@ window.__ModuleLoader__.load({
         if (props.onReorder) props.onReorder(ids);
       };
 
-      const list = rows || [];
+        /**
+         * 卡片显示顺序 = 后端的调度优先级（props.ord）。
+         *
+         * ⚠ 这里必须按 ord 重排，不能用版本路由返回的原始顺序 ——
+         * 那个顺序是 PROVIDER_IDS 的固定声明序，与用户的优先级无关。
+         * 之前的 bug：拖动只改了本地 rows，切回设置重新拉版本列表后
+         * 又按固定序渲染，看起来「拖动没保存」。
+         *
+         * 不在 ord 里的（理论上不该有）保持原序排在最后，避免卡片凭空消失。
+         */
+        const rawList = rows || [];
+        const ord = Array.isArray(props.ord) ? props.ord : [];
+        const rankOf = Object.create(null);
+        for (let i = 0; i < ord.length; i++) rankOf[ord[i]] = i;
+        const list = rawList.slice().sort(function (a, b) {
+          const ra = rankOf[a.id] === undefined ? 1e9 : rankOf[a.id];
+          const rb = rankOf[b.id] === undefined ? 1e9 : rankOf[b.id];
+          if (ra !== rb) return ra - rb;
+          return 0; // 同为「不在 ord 里」时保持稳定序
+        });
       const outdated = list.filter(function (r) { return r.state === "outdated"; }).length;
       const absent = list.filter(function (r) { return r.state === "absent"; }).length;
 
@@ -946,12 +992,44 @@ window.__ModuleLoader__.load({
       const setField = function (id, k, v) { setForm(function (f) { const n = Object.assign({}, f); n[id] = Object.assign({}, n[id]); n[id][k] = v; return n; }); };
       const setClear = function (id, k, b) { setClears(function (c) { const n = Object.assign({}, c); n[id] = Object.assign({}, n[id]); n[id][k] = b; return n; }); };
 
-      const dispToggle = function (id) {
-        setDisp(function (d) {
-          const en = d.enabled.indexOf(id) >= 0 ? d.enabled.filter(function (x) { return x !== id; }) : d.enabled.concat([id]);
-          return { ord: d.ord, enabled: en };
+      /**
+       * 提交调度区（只发 _scheduling，不碰 provider 偏好）。
+       *
+       * 用户要求「排序/启用即生效，无需点保存」，所以拖动与勾选后自动提交。
+       * 失败时回滚本地状态 —— 不能让界面显示与实际配置不一致。
+       */
+      const commitScheduling = function (nextOrd, nextEnabled, prevOrd, prevEnabled) {
+        const schedSupported = !!(view && view.scheduling);
+        if (!schedSupported) return Promise.resolve(false);
+        return fetch("/cli-bridge/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ _scheduling: { enabled: nextEnabled.slice(), priority: nextOrd.slice() } })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (j && j.ok) {
+            // 用后端回显校准本地（后端会补全漏写的 id、过滤未知 id）
+            if (j.settings) adopt(j.settings);
+            return true;
+          }
+          setDisp({ ord: prevOrd, enabled: prevEnabled });
+          setMsg({ kind: "err", text: "调度保存失败：" + ((j && j.error) || "unknown") });
+          return false;
+        }).catch(function (e) {
+          setDisp({ ord: prevOrd, enabled: prevEnabled });
+          setMsg({ kind: "err", text: "调度保存失败：" + String(e && e.message || e) });
+          return false;
         });
-        };
+      };
+
+      const dispToggle = function (id) {
+        const prevOrd = disp.ord.slice();
+        const prevEnabled = disp.enabled.slice();
+        const en = prevEnabled.indexOf(id) >= 0
+          ? prevEnabled.filter(function (x) { return x !== id; })
+          : prevEnabled.concat([id]);
+        setDisp({ ord: prevOrd, enabled: en });
+        commitScheduling(prevOrd, en, prevOrd, prevEnabled);
+      };
         /**
          * 拖动排序：把 ord 整体改成给定顺序。
          *
@@ -959,14 +1037,16 @@ window.__ModuleLoader__.load({
          * ord 字段仍是「顺序即优先级」的唯一真相。
          */
       const dispReorder = function (nextOrd) {
-        setDisp(function (d) {
-          if (!Array.isArray(nextOrd) || nextOrd.length !== d.ord.length) return d;
-          // 校验是同一个集合，防止拖动把某家弄丢
-          const a = d.ord.slice().sort().join(',');
-          const b = nextOrd.slice().sort().join(',');
-          if (a !== b) return d;
-          return { ord: nextOrd.slice(), enabled: d.enabled };
-        });
+        if (!Array.isArray(nextOrd) || nextOrd.length !== disp.ord.length) return;
+        // 校验是同一个集合，防止拖动把某家弄丢
+        const a = disp.ord.slice().sort().join(',');
+        const b = nextOrd.slice().sort().join(',');
+        if (a !== b) return;
+        const prevOrd = disp.ord.slice();
+        const prevEnabled = disp.enabled.slice();
+        setDisp({ ord: nextOrd.slice(), enabled: prevEnabled });
+        // 即时提交：拖动完就已经生效，不需要点「保存」
+        commitScheduling(nextOrd.slice(), prevEnabled, prevOrd, prevEnabled);
       };
       const dispLabels = (view && view.scheduling && view.scheduling.labels) || {};
 
@@ -1115,6 +1195,9 @@ window.__ModuleLoader__.load({
                     // 所以删掉那份列表不会丢失任何能力。
                     react.createElement(CliCards, {
                       enabled: disp.enabled,
+                      // 顺序 = 优先级：卡片按这个数组排。不传的话卡片会按
+                      // 版本路由的固定声明序渲染，看起来像「拖动没保存」。
+                      ord: disp.ord,
                       supported: !!(view && view.scheduling),
                       onToggle: dispToggle,
                       onReorder: function (ids) {
@@ -1124,9 +1207,12 @@ window.__ModuleLoader__.load({
                     }))
               : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
             activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
-        react.createElement("div", { className: "clbs-actions" },
-          react.createElement("button", { className: "clbs-btn", type: "button", onClick: save, disabled: loading }, loading ? "保存中…" : "保存全部"),
-          react.createElement("button", { className: "clbs-btn clbs-btn-ghost", type: "button", onClick: function () { setClears({}); reload(); } }, "重载"),
+          react.createElement("div", { className: "clbs-actions" },
+            // 这个按钮现在只管**各家偏好**（模型/bin 路径等）。
+            // 启用开关与拖动排序已经是即时生效，不需要它。
+            // 文案改清楚，避免用户以为拖动完还得再点一下。
+            react.createElement("button", { className: "clbs-btn", type: "button", onClick: save, disabled: loading, title: "保存各家的偏好设置（启用与排序已即时生效）" }, loading ? "保存中…" : "保存偏好"),
+            react.createElement("button", { className: "clbs-btn clbs-btn-ghost", type: "button", onClick: function () { setClears({}); reload(); } }, "重载"),
           msg ? react.createElement("span", { className: "clbs-msg " + (msg.kind === "ok" ? "clbs-msg-ok" : "clbs-msg-err") }, msg.text) : null));
     }
 
