@@ -46,7 +46,7 @@ import * as kimiMcp from './providers/kimi.mjs'
 import * as copilotMcp from './providers/copilot.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.8.2'
+const SERVER_VERSION = '0.8.3'
 const PROTOCOL = '2024-11-05'
 
 const PROVIDERS = [

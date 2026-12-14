@@ -22,12 +22,14 @@ test('client.js 语法可过 node --check', () => {
   execFileSync(process.execPath, ['--check', join(ROOT, 'home-plugin', 'cli-bridge-indicator', 'lib', 'client.js')], { stdio: 'pipe' })
 })
 
-test('渲染引用的标识符都有定义（防「用了没声明」白屏）', () => {
-  for (const sym of ['DispatchCard', 'MatrixCard', 'dispToggle', 'dispMove', 'dispLabels', 'railSupported', 'subBits', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'save', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
-    const declared = new RegExp('(^|\\s)(function|const|let|var)\\s+' + sym + '\\b', 'm').test(SRC)
-    assert.ok(declared, sym + ' must be declared in client.js')
-  }
-})
+  test('渲染引用的标识符都有定义（防「用了没声明」白屏）', () => {
+    // DispatchCard / dispMove 已随调度卡移除（2026-12-15）—— 卡片网格接管了
+    // 启用与排序，那两个符号不再存在，留在这里会让本测试假失败。
+    for (const sym of ['CliCards', 'MatrixCard', 'dispToggle', 'dispReorder', 'dispLabels', 'railSupported', 'subBits', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'save', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
+      const declared = new RegExp('(^|\\s)(function|const|let|var)\\s+' + sym + '\\b', 'm').test(SRC)
+      assert.ok(declared, sym + ' must be declared in client.js')
+    }
+  })
 
 test('调度卡两端契约：提交 _scheduling，消费 view.scheduling（enabled/priority/all/labels）', () => {
   assert.match(SRC, /body\._scheduling\s*=\s*\{\s*enabled:/, 'save() posts enabled first (array order = priority)')
@@ -42,14 +44,15 @@ test('调度卡两端契约：提交 _scheduling，消费 view.scheduling（enab
 test('过渡窗口护栏：宿主无 scheduling 视图时卡片禁用且不提交 _scheduling', () => {
   // 新 client.js 会先于宿主热加载到浏览器；旧宿主静默丢 _scheduling → 必须禁用交互 +
   // 跳过提交 + 红字提示，绝不「假成功」。
-  assert.match(SRC, /const schedSupported = !!\(view && view\.scheduling\)/, 'save() probes host capability')
-  assert.match(SRC, /if \(schedSupported\) body\._scheduling =/, 'POST omits _scheduling for old host')
-  assert.match(SRC, /supported: !!\(view && view\.scheduling\)/, 'DispatchCard receives capability flag')
-  assert.match(SRC, /props\.supported !== false/, 'card defaults to supported when prop absent')
-  assert.match(SRC, /disabled: !supported/, 'checkbox disabled without host support')
-  assert.match(SRC, /idx === 0 \|\| !supported/, 'move up disabled without host support')
-  assert.match(SRC, /kind: schedSupported \? "ok" : "err"/, 'save message honest about host support')
-})
+    assert.match(SRC, /const schedSupported = !!\(view && view\.scheduling\)/, 'save() probes host capability')
+    assert.match(SRC, /if \(schedSupported\) body\._scheduling =/, 'POST omits _scheduling for old host')
+    // 调度卡已移除，能力标志现在传给卡片网格（CliCards）。
+    // 护栏本身仍必须存在：旧宿主不支持调度时，启用开关要禁用并说明原因。
+    assert.match(SRC, /supported: !!\(view && view\.scheduling\)/, 'CliCards receives capability flag')
+    assert.match(SRC, /const supported = props\.supported !== false/, 'card defaults to supported when prop absent')
+    assert.match(SRC, /disabled: !props\.onToggle \|\| !supported/, 'checkbox disabled without host support')
+    assert.match(SRC, /kind: schedSupported \? "ok" : "err"/, 'save message honest about host support')
+  })
 
 test('红线 4：load id 逐字不动（scoped 包名）', () => {
   assert.ok(SRC.includes('window.__ModuleLoader__.load({'), 'loader call shape intact')

@@ -112,8 +112,6 @@ window.__ModuleLoader__.load({
       ".clbv-item-absent{border-style:dashed;opacity:.55}",
       // 「显示未启用的 N 家…」：把未启用项收在折叠后面，既保持界面只列已启用，
       // 又保留唯一的启用入口（不堵死功能）。
-      ".clbs-disp-more{margin-top:8px;width:100%;padding:6px 8px;border-radius:6px;border:1px dashed var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;font-family:inherit;cursor:pointer;text-align:left}",
-      ".clbs-disp-more:hover{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}",
       // 多选下拉（备用模型）：用 checkbox 列表而非 <select multiple>，
       // 因为 Windows 上原生多选要按住 Ctrl，用户经常误操作成单选。
       ".clbs-ms{display:flex;flex-direction:column;gap:2px;max-height:180px;overflow-y:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:6px}",
@@ -214,10 +212,6 @@ window.__ModuleLoader__.load({
       ".clbs-diag-row:last-child{border-bottom:none}.clbs-diag-mono{font-family:Consolas,Menlo,monospace;font-size:11px;color:var(--dsw-alias-label-secondary);word-break:break-all}",
       ".clbs-badge{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:9px;font-size:11px;white-space:nowrap}.clbs-badge-ok{color:var(--dsw-static-green-500,#22c55e);border:1px solid var(--dsw-static-green-500,#22c55e)}",
       ".clbs-badge-warn{color:var(--dsw-alias-state-warn-primary);border:1px solid var(--dsw-alias-state-warn-primary)}.clbs-badge-err{color:var(--dsw-alias-state-error-primary);border:1px solid var(--dsw-alias-state-error-primary)}",
-      ".clbs-disp-row{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--dsw-alias-border-l1)}.clbs-disp-row:last-child{border-bottom:none}",
-      ".clbs-disp-name{font-weight:600;font-size:12px}.clbs-disp-off .clbs-disp-name{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:400}",
-      ".clbs-disp-ord{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;background:var(--dsw-static-blue-500,#3b82f6);color:#fff;font-size:11px;font-weight:600}.clbs-disp-btn{width:24px;height:22px;border-radius:5px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1;cursor:pointer;padding:0}",
-      ".clbs-disp-btn:hover{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}.clbs-disp-btn:disabled{opacity:.3;cursor:default}",
     ].join("");
     if (typeof document !== "undefined" && document.querySelector('style[data-plugin-css="cli-bridge-indicator"]') === null) {
       const tag = document.createElement("style");
@@ -700,12 +694,22 @@ window.__ModuleLoader__.load({
             onClick: function () { load(true); }
           }, state.phase === "loading" ? (zh ? "探测中…" : "probing…") : (zh ? "重新探测" : "Re-probe"))),
         state.err ? react.createElement("div", { className: "clbs-msg clbs-msg-err" }, state.err) : null,
+        // 宿主不支持调度时启用开关是禁用的，必须说清原因（这句话原本在调度卡里）。
+        // 调度卡删掉后若不搬过来，用户会看到复选框点了没反应且没有任何解释。
+        (props.supported === false) ? react.createElement("div", { className: "clbs-msg clbs-msg-err", style: { marginBottom: "8px" } },
+          zh ? "当前运行的宿主尚不支持调度（本面板为新版本）：请重启 DSH 后重新打开设置再修改启用/优先级。"
+             : "The running host does not support scheduling yet; restart DSH before changing this card.") : null,
         react.createElement("div", { className: "clbs-cli-grid" },
           list.map(function (r, idx) {
             const job = jobMap[r.id];
             const running = job && (job.phase === "running" || job.phase === "starting");
             const done = job && job.phase === "done";
             const on = !!(props.enabled && props.enabled.indexOf(r.id) >= 0);
+            // 优先级名次：顺序即优先级（第 1 位最高）。调度卡删掉后这里必须显示，
+            // 否则用户看不出拖动改变了什么。
+            const rank = (props.enabled || []).indexOf(r.id);
+            const rankNo = rank >= 0 ? rank + 1 : 0;
+            const supported = props.supported !== false;
             const tr = r.transports || {};
             const isDragging = dragState.from === r.id;
             const isOver = dragState.over === r.id && dragState.from && dragState.from !== r.id;
@@ -746,12 +750,15 @@ window.__ModuleLoader__.load({
               react.createElement("div", { className: "clbs-cli-hd" },
                 react.createElement("span", { className: "clbs-cli-grip", title: zh ? "拖动排序" : "drag to reorder" }, "⋮⋮"),
                 react.createElement("span", { className: "clbs-cli-name" }, r.label || r.id),
-                react.createElement("label", { className: "clbs-cli-toggle", title: zh ? "启用/停用" : "enable/disable" },
+                react.createElement("label", { className: "clbs-cli-toggle", title: supported ? (zh ? "启用/停用" : "enable/disable") : (zh ? "当前宿主不支持调度，请重启 DSH" : "host does not support scheduling; restart DSH") },
                   react.createElement("input", {
-                    type: "checkbox", checked: on, disabled: !props.onToggle,
-                    onChange: function () { if (props.onToggle) props.onToggle(r.id); }
+                    type: "checkbox", checked: on, disabled: !props.onToggle || !supported,
+                    onChange: function () { if (props.onToggle && supported) props.onToggle(r.id); }
                   }),
-                  react.createElement("span", { className: "clbs-cli-onoff" }, on ? (zh ? "启用" : "on") : (zh ? "停用" : "off")))),
+                  react.createElement("span", { className: "clbs-cli-onoff" },
+                    on
+                      ? (rankNo ? "#" + rankNo + (zh ? " 启用" : " on") : (zh ? "启用" : "on"))
+                      : (zh ? "停用" : "off")))),
               // 版本
               react.createElement("div", { className: "clbs-cli-row" },
                 react.createElement("span", { className: "clbs-cli-k" }, zh ? "版本" : "version"),
@@ -787,63 +794,7 @@ window.__ModuleLoader__.load({
           : null);
     }
 
-    // ── 调度卡（0.2.0）：勾选启用哪些 CLI + 上下移排定调用优先级（顺序=优先级）──
-    // ord 数组 = 全量 id 的展示/排序顺序；enabled = 启用的 id 集合。未启用者沉到列表
-    // 底部但仍可 ↑↓（改的是 priority，不代表顺序变了就自动启用）。优先级只对启用项有意义，
-    // 后端 order 派生自 priority ∩ enabled，UI 这里把 disabled 项以灰显示但保留其 priority 位。
-    function DispatchCard(props) {
-      const ord = props.ord, enabled = props.enabled, labels = props.labels;
-      const toggle = props.onToggle, move = props.onMove;
-      const supported = props.supported !== false;
-      const anyEnabled = enabled.length > 0;
-      const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
-      // 未启用的 CLI 默认**收起**，只留一个可展开的入口。
-      //
-      // 为什么不是直接删掉：这张卡是**唯一**的启用入口。全藏起来的话，
-      // 用户想启用一家没勾过的 CLI 就无处可点 —— 视觉干净了，功能被堵死。
-      // 收起 + 一行「还有 N 家未启用」既满足「没勾的不显示」，又保留可操作性。
-      const [showOff, setShowOff] = react.useState(false);
-      const offCount = ord.filter(function (id) { return enabled.indexOf(id) < 0; }).length;
-      const visible = showOff ? ord : ord.filter(function (id) { return enabled.indexOf(id) >= 0; });
-      const rankOf = {};
-      // 展示序 = ord 全量；序号徽标只对启用项计数。
-      let n = 0;
-      for (const id of ord) { if (enabled.indexOf(id) >= 0) { rankOf[id] = (++n); } }
-      return react.createElement("div", { className: "clbs-card" },
-        react.createElement("div", { className: "clbs-card-h" }, zh ? "调度 · 启用与优先级" : "Dispatch · enable & priority"),
-        react.createElement("div", { className: "clbs-sub", style: { margin: "-4px 0 8px" } },
-          zh ? "勾选要启用的 CLI（决定调用面数量），↑↓ 排定智能体的调用优先级（首位最高）。保存后 preset / 动态 / MCP 三形态生效（MCP 需重启子进程）。"
-             : "Check which CLIs to enable, use ↑↓ to set call priority (top = highest)."),
-        supported ? null
-          : react.createElement("div", { className: "clbs-msg clbs-msg-err", style: { marginBottom: "8px" } },
-              zh ? "当前运行的宿主尚不支持调度（本面板为新版本）：请重启 DSH 后重新打开设置再修改启用/优先级。"
-                 : "The running host does not support scheduling yet; restart DSH before changing this card."),
-        visible.map(function (id) {
-          const on = enabled.indexOf(id) >= 0;
-          // ↑↓ 要按**全量 ord** 的下标移动，而不是可见列表的下标，
-          // 否则收起状态下移动会算错位置。
-          const idx = ord.indexOf(id);
-          return react.createElement("div", { key: id, className: "clbs-disp-row" + (on ? "" : " clbs-disp-off") },
-            react.createElement("label", { className: "clbs-check" },
-              react.createElement("input", { type: "checkbox", checked: on, disabled: !supported, onChange: function () { toggle(id); } })),
-            react.createElement("span", null,
-              on ? react.createElement("span", { className: "clbs-disp-ord" }, String(rankOf[id])) : react.createElement("span", { className: "clbs-disp-ord", style: { background: "transparent", color: "var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))", border: "1px dashed var(--dsw-alias-border-l1)" }, title: zh ? "未启用" : "disabled" }, "—"),
-              react.createElement("span", { className: "clbs-disp-name", style: { marginLeft: "8px" } }, (labels && labels[id]) || id)),
-            react.createElement("span", null),
-            react.createElement("span", { style: { display: "inline-flex", gap: "4px" } },
-              react.createElement("button", { className: "clbs-disp-btn", type: "button", disabled: idx === 0 || !supported, onClick: function () { move(idx, -1); }, title: zh ? "上移（提高优先级）" : "up" }, "\u2191"),
-              react.createElement("button", { className: "clbs-disp-btn", type: "button", disabled: idx === ord.length - 1 || !supported, onClick: function () { move(idx, 1); }, title: zh ? "下移（降低优先级）" : "down" }, "\u2193")));
-        }),
-        offCount > 0 ? react.createElement("button", {
-          className: "clbs-disp-more", type: "button",
-          onClick: function () { setShowOff(!showOff); },
-          title: zh ? "展开后可勾选启用" : "expand to enable"
-        }, showOff
-          ? (zh ? "收起未启用的 " + offCount + " 家" : "hide " + offCount + " disabled")
-          : (zh ? "显示未启用的 " + offCount + " 家…" : "show " + offCount + " disabled…")) : null,
-        !anyEnabled ? react.createElement("div", { className: "clbs-msg clbs-msg-err", style: { marginTop: "8px" } },
-          zh ? "⚠ 全部禁用：三形态都不会注册任何 CLI 工具。" : "All disabled: no CLI tools will be registered.") : null);
-    }
+
 
     // 说明文字：默认单行截断，点击展开。设置面板实际只有约 590px 宽，
     // 「备用模型」这类六行说明会把控件挤出视野（真机截图确认过）。
@@ -1000,22 +951,13 @@ window.__ModuleLoader__.load({
           const en = d.enabled.indexOf(id) >= 0 ? d.enabled.filter(function (x) { return x !== id; }) : d.enabled.concat([id]);
           return { ord: d.ord, enabled: en };
         });
-      };
-      const dispMove = function (idx, delta) {
-        setDisp(function (d) {
-          const j = idx + delta;
-          if (idx < 0 || j < 0 || idx >= d.ord.length || j >= d.ord.length) return d;
-          const ord = d.ord.slice();
-          const tmp = ord[idx]; ord[idx] = ord[j]; ord[j] = tmp;
-          return { ord: ord, enabled: d.enabled };
-        });
-      };
-      /**
-       * 拖动排序：把 ord 整体改成给定顺序。
-       *
-       * 与 dispMove（↑↓ 交换相邻项）共用同一个 ord 字段 —— 拖动和上下移
-       * 不是两套机制，只是两种输入方式，否则两者会互相覆盖。
-       */
+        };
+        /**
+         * 拖动排序：把 ord 整体改成给定顺序。
+         *
+         * 调度卡（含它的 ↑↓ 按钮）已移除，排序只剩拖动这一种输入方式。
+         * ord 字段仍是「顺序即优先级」的唯一真相。
+         */
       const dispReorder = function (nextOrd) {
         setDisp(function (d) {
           if (!Array.isArray(nextOrd) || nextOrd.length !== d.ord.length) return d;
@@ -1164,19 +1106,22 @@ window.__ModuleLoader__.load({
           react.createElement("div", { className: "clbv-main" },
             tab === "global"
               ? react.createElement("div", null,
-                    // 卡片总览放总设置页最上方：版本号 / 启用状态 / 调用协议 / 安装升级
-                    // 全在一张卡里，且卡片可拖动排序（用户 2026-12-15 要求）。
-                    // 启用状态与调度卡同源（disp.enabled），两处永远一致。
+                    // 卡片总览是总设置页的唯一调度入口：
+                    // 版本号 / 启用状态 / 优先级名次 / 调用协议 / 安装升级全在一张卡里，
+                    // 卡片可拖动排序（用户 2026-12-15 要求）。
+                    //
+                    // 调度卡（DispatchCard）已移除 —— 它和卡片重复了「启用开关」与
+                    // 「排序」两项。优先级名次与宿主不支持提示已并入卡片，
+                    // 所以删掉那份列表不会丢失任何能力。
                     react.createElement(CliCards, {
                       enabled: disp.enabled,
+                      supported: !!(view && view.scheduling),
                       onToggle: dispToggle,
                       onReorder: function (ids) {
-                        // 拖动结果直接写进调度优先级：顺序即优先级，与 ↑↓ 同一个字段。
-                        // 这样「拖动排序」和「上下移」不是两套机制。
+                        // 拖动结果直接写进调度优先级：顺序即优先级。
                         dispReorder(ids);
                       }
-                    }),
-                    react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) }))
+                    }))
               : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
             activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
         react.createElement("div", { className: "clbs-actions" },

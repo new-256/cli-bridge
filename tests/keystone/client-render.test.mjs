@@ -245,15 +245,18 @@ test('未勾选的 CLI 不在 rail 上显示（用户要求）', { skip: SKIP },
   assert.ok(html.includes('OpenCode'), 'enabled CLI is rendered')
 })
 
-test('调度卡默认只列已启用，未启用的收在折叠入口后（不堵死启用路径）', { skip: SKIP }, () => {
-  // 关键权衡：调度卡是**唯一**的启用入口。若把未启用项彻底删掉，
-  // 用户想启用一家从没勾过的 CLI 就无处可点 —— 视觉干净了但功能被堵死。
-  // 所以收起 + 一个可展开的「显示未启用的 N 家…」。
-  const html = renderLoaded('global')
-  assert.ok(html.includes('显示未启用的'), 'a toggle exists to reveal disabled CLIs')
-  // 收起态下未启用项不渲染
-  assert.ok(!html.includes('Codex'), 'disabled rows are collapsed by default')
-})
+  test('CLI 卡片总是显示全部家，未启用的也能直接点开启用', { skip: SKIP }, () => {
+    // 调度卡（含它的「显示未启用的 N 家…」折叠入口）已移除，
+    // 现在卡片网格是唯一的启用入口。
+    //
+    // 语义变化值得记一笔：调度卡当年折叠未启用项，是因为它是**唯一**入口 ——
+    // 全藏起来用户就无处可点。卡片网格里这个矛盾不存在：每家一张卡，
+    // 卡上就有启用开关，所以全部显示反而更好（一眼看到所有家及其状态）。
+    const html = renderLoaded('global')
+    assert.ok(!html.includes('显示未启用的'), '调度卡的折叠入口应已移除')
+    // 卡片网格存在
+    assert.ok(html.includes('clbs-cli-grid'), 'CLI 卡片网格应渲染')
+  })
 
 test('描述符不可用的 CLI 仍显示为「不可用」，不静默消失', { skip: SKIP }, () => {
   // 与「未启用」区分：不可用不是用户的选择，隐藏会让它莫名消失、无法排查。
