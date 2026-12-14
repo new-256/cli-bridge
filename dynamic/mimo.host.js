@@ -1476,7 +1476,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax","qwen"]
 
 
 return {

@@ -23,6 +23,7 @@
     "./providers/claude": "./providers/claude.mjs",
     "./providers/codex": "./providers/codex.mjs",
     "./providers/minimax": "./providers/minimax.mjs",
+    "./providers/qwen": "./providers/qwen.mjs",
     "./preset-agy": "./preset/agy-first/cli-bridge.mjs",
     "./preset-codebuddy": "./preset/codebuddy-first/cli-bridge.mjs",
     "./preset-mimo": "./preset/mimo-first/cli-bridge.mjs",
@@ -30,6 +31,7 @@
     "./preset-claude": "./preset/claude-first/cli-bridge.mjs",
     "./preset-codex": "./preset/codex-first/cli-bridge.mjs",
     "./preset-minimax": "./preset/minimax-first/cli-bridge.mjs",
+    "./preset-qwen": "./preset/qwen-first/cli-bridge.mjs",
     "./package.json": "./package.json"
   },
   "dsh": {

@@ -12,6 +12,9 @@ import defineCodex from './codex.mjs'
 import defineMimo from './mimo.mjs'
 import defineMinimax from './minimax.mjs'
 import defineOpencode from './opencode.mjs'
+// qwen 走 providers/_scaffold/provider-kit.mjs 声明式接入（118 行 vs 手写约 450 行）。
+// 若框架证明可用，其余待移植 CLI 照此接入。
+import defineQwen from './qwen.mjs'
 // ACP 传输声明（adapter 层）：只读数据，不执行任何 CLI；旧 provider 行为零改动。
 import { ACP_PROTOCOL, getAcpAdapter } from './acp/adapter.mjs'
 import { EXEC_PROTOCOL } from './acp/routing.mjs'
@@ -22,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** 稳定顺序（家级灯渲染顺序 = 此顺序；新增项一律追加在末尾，不重排既有顺序）。 */
-export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax']
+export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax', 'qwen']
 
 /**
  * provider id → `preset/<dir>/` 目录名（**单一来源**）。
@@ -42,7 +45,8 @@ export const PRESET_DIRS = {
   opencode: 'opencode-first',
   claude: 'claude-first',
   codex: 'codex-first',
-  minimax: 'minimax-first'
+  minimax: 'minimax-first',
+  qwen: 'qwen-first'
 }
 
 const defs = {
@@ -52,7 +56,8 @@ const defs = {
   codex: defineCodex,
   mimo: defineMimo,
   minimax: defineMinimax,
-  opencode: defineOpencode
+  opencode: defineOpencode,
+  qwen: defineQwen
 }
 
 /**

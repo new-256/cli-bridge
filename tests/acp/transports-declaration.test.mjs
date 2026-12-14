@@ -17,7 +17,7 @@ import { PROVIDER_IDS, createProvider } from '../../providers/registry.mjs'
 import { resolveTransport } from '../../core/acp-transport.mjs'
 
 /** 截至 2026-12-14 实测确认支持 ACP 的 provider（见 docs/ARCHITECTURE-LAYERS.md §3.1）。 */
-const ACP_CAPABLE = ['agy', 'codebuddy', 'mimo', 'opencode']
+const ACP_CAPABLE = ['agy', 'codebuddy', 'mimo', 'opencode', 'qwen']
 
 test('ACP 声明自洽：argv 非空、带实测日期', () => {
   for (const id of PROVIDER_IDS) {

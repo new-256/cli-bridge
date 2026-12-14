@@ -26,11 +26,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const mk = (env) => defineProvider({ env: env || {} })
 
 // ── 注册表 / 预设接线 ────────────────────────────────────────────────────────
-test('进注册表：minimax 是单一 id 轴的第 7 家，且既有顺序不变', async () => {
+test('进注册表：minimax 在单一 id 轴中，且既有顺序不变', async () => {
   const reg = await import('../../providers/registry.mjs')
   assert.ok(reg.PROVIDER_IDS.includes('minimax'))
   assert.deepEqual(reg.PROVIDER_IDS.slice(0, 6), ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex'])
-  assert.equal(reg.PROVIDER_IDS[reg.PROVIDER_IDS.length - 1], 'minimax', 'new provider is appended, never reordered')
+  // 意图是「新 provider 一律追加在末尾、既有顺序永不重排」，而不是「最后一家必须是
+  // minimax」—— 后者每加一家就要改一次断言，且改法容易变成掩盖真实的重排回归。
+  // 这里改为断言 minimax 的位置固定在第 7（下标 6），后续 provider 只能排在它之后。
+  assert.equal(reg.PROVIDER_IDS.indexOf('minimax'), 6, 'minimax 位置固定在既有顺序之后')
+  assert.ok(reg.PROVIDER_IDS.length >= 7, 'registry 至少含七家')
   assert.equal(reg.PRESET_DIRS.minimax, 'minimax-first')
   assert.equal(reg.createProvider('minimax', { env: {} }).id, 'minimax')
 })
