@@ -187,7 +187,24 @@ export default function defineQwen(deps) {
           }
         ]
       }),
-        /**
+      /**
+       * 诊断行（面板设置卡底部展示）。
+       *
+       * 只报**已配置的事实**与**已知的阻断原因**，不猜运行状态 —— 实时灯在标题栏，
+       * 这里画假状态会与真实灯冲突（历史事故：陈旧状态把灯画错颜色）。
+       */
+      diagnose(snap) {
+        const s = snap && typeof snap === 'object' ? snap : {}
+        const lines = []
+        const model = String(s.defaultModel || '').trim()
+        lines.push('默认模型: ' + (model || '(由 qwen 自身配置决定)'))
+        const auth = String(s.authType || '').trim()
+        lines.push('auth-type: ' + (auth || '(用 qwen 已保存的登录态)'))
+        const bk = String(s.backupModels || '').split(',').map((x) => x.trim()).filter(Boolean)
+        lines.push('备用模型: ' + (bk.length ? bk.length + ' 个（手动可选，不自动切换）' : '(未设置)'))
+        return lines.join('\n')
+      },
+      /**
        * 拉取可用模型（面板「拉取可用模型」按钮）。
        *
        * 数据源 = qwen 自己的 `~/.qwen/settings.json` 里的 `modelProviders`。

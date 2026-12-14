@@ -337,14 +337,22 @@ test('claude_models：extraTools 常驻注册（三形态都暴露），schema �
   assert.equal(defineProvider({ env: {} }).extraTools.length, 1)
 })
 
-test('settings：keys/defaults/normalize', () => {
-  const s = provider.settings
-  assert.deepEqual(s.keys, ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels'])
-  assert.deepEqual(s.defaults(), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' })
-  assert.deepEqual(s.normalize({ binPath: ' C:/x ', defaultModel: ' m ', maxBudgetUsd: ' 0.5 ', junk: 'z' }), { binPath: 'C:/x', defaultModel: 'm', maxBudgetUsd: '0.5', backupModels: '' })
-  assert.deepEqual(s.normalize(null), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' })
-  assert.equal(s.normalize({ binPath: 42 }).binPath, '', '非字符串字段不进分区')
-})
+  test('settings：keys/defaults/normalize', () => {
+    const s = provider.settings
+    // endpointMode / proxyUrl 已补进 keys：之前只写在 meta.fields 里，
+    // 面板上能填、一保存就被丢弃（resolveEndpoint 其实会读它们）。
+    assert.deepEqual(s.keys, ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels', 'endpointMode', 'proxyUrl'])
+    assert.deepEqual(s.defaults(), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '', endpointMode: '', proxyUrl: '' })
+    assert.deepEqual(s.normalize({ binPath: ' C:/x ', defaultModel: ' m ', maxBudgetUsd: ' 0.5 ', junk: 'z' }),
+      { binPath: 'C:/x', defaultModel: 'm', maxBudgetUsd: '0.5', backupModels: '', endpointMode: '', proxyUrl: '' })
+    assert.deepEqual(s.normalize(null), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '', endpointMode: '', proxyUrl: '' })
+    assert.equal(s.normalize({ binPath: 42 }).binPath, '', '非字符串字段不进分区')
+    // endpointMode 只接受已知三态；未知值归一为空（= auto），不把垃圾透传给 resolveEndpoint。
+    assert.equal(s.normalize({ endpointMode: 'proxy' }).endpointMode, 'proxy')
+    assert.equal(s.normalize({ endpointMode: 'nonsense' }).endpointMode, '')
+    // proxyUrl 是普通字符串字段，做 trim
+    assert.equal(s.normalize({ proxyUrl: '  http://127.0.0.1:15721  ' }).proxyUrl, 'http://127.0.0.1:15721')
+  })
 
 // ── settings.meta / settings.refreshModels（契约 §3.2 手动拉取）────────────────
 test('settings.meta：只读缓存、绝不探测（契约 §3.2），字段带 refresh 标记', () => {

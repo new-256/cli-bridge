@@ -202,13 +202,26 @@ function textResult(res) {
 }
 
 function toolList() {
-  const t = provider.tools
-  return [
-    { name: t.run.name, description: t.run.description, inputSchema: t.run.inputSchema },
-    { name: t.continue.name, description: t.continue.description, inputSchema: t.continue.inputSchema },
-    { name: t.status.name, description: t.status.description, inputSchema: t.status.inputSchema }
-  ]
-}
+    const t = provider.tools
+    return [
+      { name: t.run.name, description: t.run.description, inputSchema: t.run.inputSchema },
+      { name: t.continue.name, description: t.continue.description, inputSchema: t.continue.inputSchema },
+      { name: t.status.name, description: t.status.description, inputSchema: t.status.inputSchema },
+      // qwen_models：列出本机 qwen 已配置的模型。
+      //
+      // 数据源与面板「拉取可用模型」完全同源（providers/qwen.mjs 的
+      // settings.refreshModels），避免两处给出不同清单 —— 那会让人无法判断
+      // 哪个才是真的。qwen 没有 `models` 子命令（`qwen models` 会把 models
+      // 当提示词执行，实测），所以只能读 ~/.qwen/settings.json 的 modelProviders。
+      {
+        name: 'qwen_models',
+        description: 'List the models configured for the local qwen CLI (read from ~/.qwen/settings.json modelProviders). ' +
+          'This is the account\'s actual configured list, not a static catalogue. ' +
+          'Returns an error explaining what to do when qwen is not logged in yet.',
+        inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {} }
+      }
+    ]
+  }
 
 export function tools(env) {
   void env
@@ -238,16 +251,36 @@ export async function call(name, args, io) {
     delete mapped.latest
     return textResult(await runQwen(mapped))
   }
-  if (n === provider.tools.status.name) {
-    // 正确 API 是 statusSnapshot()；engine 上并没有 snapshot()（实测踩到）。
-    const snap = engine.statusSnapshot()
-    const txt = 'qwen ' + (snap && snap.status ? snap.status : 'IDLE') +
-      (snap && snap.cwd ? '\ncwd=' + snap.cwd : '') +
-      (snap && snap.last ? '\nlast=' + String(snap.last).slice(0, 400) : '')
-    return txt
+    if (n === provider.tools.status.name) {
+      // 正确 API 是 statusSnapshot()；engine 上并没有 snapshot()（实测踩到）。
+      const snap = engine.statusSnapshot()
+      const txt = 'qwen ' + (snap && snap.status ? snap.status : 'IDLE') +
+        (snap && snap.cwd ? '\ncwd=' + snap.cwd : '') +
+        (snap && snap.last ? '\nlast=' + String(snap.last).slice(0, 400) : '')
+      return txt
+    }
+    if (n === 'qwen_models') {
+      // 与面板同源：直接调 provider 的 refreshModels，不另写一份解析逻辑。
+      const fn = provider.settings && provider.settings.refreshModels
+      if (typeof fn !== 'function') return 'qwen error: provider does not implement settings.refreshModels'
+      let r
+      try {
+        r = fn({}, process.env)
+      } catch (e) {
+        return 'qwen error: ' + String(e && e.message || e)
+      }
+      if (!r || !r.ok) {
+        return 'qwen models unavailable: ' + String((r && r.error) || 'unknown') +
+          '\n\n提示：先在终端运行一次 qwen 完成登录/选模型，它的配置会写进 ~/.qwen/settings.json。'
+      }
+      const ids = Array.isArray(r.ids) ? r.ids : []
+      const labels = (r && r.labels) || {}
+      const lines = ['qwen models (' + ids.length + ' 个，来源 ' + (r.source || '?') + ')']
+      for (const id of ids) lines.push('  ' + (labels[id] || id))
+      return lines.join('\n')
+    }
+    return 'qwen error: unknown tool ' + n
   }
-  return 'qwen error: unknown tool ' + n
-}
 
 export function check(env) {
   const e = env || process.env

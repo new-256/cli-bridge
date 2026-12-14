@@ -416,15 +416,23 @@ export default function defineProvider(deps = {}) {
 
     // ── 设置分区（契约 §3）─────────────────────────────────────────────────────
     settings: {
-      keys: ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels'],
-      defaults: () => ({ binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' }),
-      normalize: (raw) => {
-        const r = raw && typeof raw === 'object' ? raw : {}
-        const out = { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' }
-        for (const k of ['binPath', 'defaultModel', 'maxBudgetUsd']) {
-          if (typeof r[k] === 'string') out[k] = String(r[k]).trim()
-        }
-        out.backupModels = claudeNormalizeBackupModels(r.backupModels)
+      // endpointMode / proxyUrl 必须在 keys + normalize 里，否则面板上能填、
+      // 一保存就被丢弃 —— 而 resolveEndpoint() 确实会读它们（proxy/direct/auto
+      // 三态与 cc-switch 本地代理转发）。这两个字段之前只写在 meta.fields 里，
+      // 属于「UI 有、存储无」的漏配：用户配了代理也永远不生效。
+      keys: ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels', 'endpointMode', 'proxyUrl'],
+        defaults: () => ({ binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '', endpointMode: '', proxyUrl: '' }),
+        normalize: (raw) => {
+          const r = raw && typeof raw === 'object' ? raw : {}
+          const out = { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '', endpointMode: '', proxyUrl: '' }
+          for (const k of ['binPath', 'defaultModel', 'maxBudgetUsd', 'proxyUrl']) {
+            if (typeof r[k] === 'string') out[k] = String(r[k]).trim()
+          }
+          // endpointMode 只接受已知三态；未知值归一为空（= auto），
+          // 而不是把垃圾字符串透传给 resolveEndpoint 让它静默当 auto 处理。
+          const mode = typeof r.endpointMode === 'string' ? r.endpointMode.trim() : ''
+          out.endpointMode = ENDPOINT_MODES.indexOf(mode) >= 0 ? mode : ''
+          out.backupModels = claudeNormalizeBackupModels(r.backupModels)
         return out
       },
       /**

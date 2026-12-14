@@ -9,6 +9,41 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.4.2] - 2026-12-14
+
+### Fixed（设置项静默失效）
+- **claude 的「端点模式」与「本地代理地址」之前填了不生效**。这两个字段只写在
+  `meta.fields` 里，没进 `keys` 与 `normalize` —— 面板上能填、一保存就被丢弃。
+  而 `resolveEndpoint()` 确实会读它们（proxy / direct / auto 三态与 cc-switch
+  本地代理转发）。属于「UI 有、存储无」的漏配。
+
+  现在补进 `keys` / `defaults` / `normalize`；`endpointMode` 只接受已知三态，
+  未知值归一为空（= auto），而不是把垃圾字符串透传下去。
+
+### Added
+- **`qwen_models` MCP 工具**：列出本机 qwen 已配置的模型。数据源与面板
+  「拉取可用模型」**完全同源**（同一个 `settings.refreshModels`），避免两处
+  给出不同清单让人无法判断哪个是真的。
+- **qwen 的 `settings.diagnose`**：八家 provider 现在都有诊断行，只报已配置
+  的事实与已知阻断原因，不猜运行状态。
+
+### Added（新闸门）
+- `tests/keystone/settings-consistency.test.mjs`：钉住设置字段的三处定义自洽 ——
+  `keys`（存什么）/ `meta.fields`（怎么显示）/ `normalize`（读回来还剩什么）。
+
+  这三者不一致的后果都是**用户看不见的静默失效**，而且方向各异：
+  | 不一致 | 症状 |
+  | --- | --- |
+  | 只在 meta.fields | 面板能填，一保存就丢（claude 真实事故） |
+  | 只在 keys | 存下来了但面板没入口，配不了 |
+  | normalize 漏字段 | 存了读不回来，下次打开又空着 |
+  | 声明 refresh 但没实现 | 死按钮（agy / qwen 都踩过） |
+
+  已用变异测试确认闸门有效：把 `proxyUrl` 从 `keys` 移除后立即报错。
+
+### 测试
+730 tests / 727 pass / 0 fail / 3 skip。
+
 ## [0.4.1] - 2026-12-14
 
 ### Added
