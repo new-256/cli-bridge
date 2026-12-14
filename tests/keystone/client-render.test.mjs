@@ -157,8 +157,6 @@ test('SettingsPanel 已加载态真渲染不抛错，且 v2 结构齐全', { ski
   // 右栏：选中 provider 的偏好卡 + 三形态矩阵
   assert.ok(html.includes('备用模型'), 'selected provider fields rendered')
   assert.ok(html.includes('三形态生效面'), 'matrix card rendered')
-  assert.ok(html.includes('Agent Preset'), 'matrix preset row')
-  assert.ok(html.includes('MCP server'), 'matrix mcp row')
   // 动作区
   assert.ok(html.includes('保存全部'), 'save action rendered')
 })
@@ -188,14 +186,28 @@ test('卡头标题不重复：titleSuffix 与 label 相同时只显示一次', {
   assert.ok(html.includes('>AGY<'), 'plain label still rendered')
 })
 
-test('两栏布局的画布宽度足以容纳右栏（不被旧 720px 上限压窄）', { skip: SKIP }, () => {
+test('布局按真实容器宽度适配，而不是按设计稿的宽舞台', { skip: SKIP }, () => {
+  // 真机事故：按 1000px 设计两栏，但 DSH 设置弹窗内容区实际只有约 590 CSS px
+  // （--device-scale-factor=1.5 下量得），结果 rail 吃掉 36% 宽度、字段标签折三行。
   const { styleTags } = loadClient()
   const css = styleTags[0]
-  const m = /\.clbs-root\{[^}]*max-width:(\d+)px/.exec(css)
-  assert.ok(m, '.clbs-root must declare a max-width')
-  const width = Number(m[1])
-  // rail 216 + gap 14 + 右栏最小可用宽度 560 ≈ 790；960 是当前取值。
-  assert.ok(width >= 800, 'canvas must be wide enough for rail + detail, got ' + width)
+  // rail 必须是可换行的横向 chip 条（窄容器下不能竖向堆 8 行）。
+  assert.match(css, /\.clbv-rail\{[^}]*flex-direction:row/, 'rail is a horizontal chip row')
+  assert.match(css, /\.clbv-rail\{[^}]*flex-wrap:wrap/, 'rail chips wrap')
+  // 字段必须单列（标签在上），不能是「130px 标签 + 细控件」的两列。
+  assert.match(css, /\.clbs-grid\{[^}]*grid-template-columns:minmax\(0,1fr\)/, 'fields are single column')
+  assert.match(css, /\.clbs-label\{[^}]*text-align:left/, 'labels left-aligned (not a right-aligned label column)')
+  // 长说明默认截断，可展开。
+  assert.match(css, /\.clbs-note\{[^}]*-webkit-line-clamp:1/, 'notes clamp to one line by default')
+  assert.match(css, /\.clbs-note-open\{[^}]*line-clamp:unset/, 'notes expand on demand')
+})
+
+test('三形态矩阵默认折叠（设置面板一屏内要能看到保存按钮）', { skip: SKIP }, () => {
+  const html = renderLoaded('agy')
+  // 折叠态：只有可点击标题，没有表格行与说明。
+  assert.ok(html.includes('三形态生效面'), 'matrix title still rendered')
+  assert.ok(!html.includes('Agent Preset'), 'matrix body collapsed by default')
+  assert.ok(html.includes('clbv-matrix-toggle'), 'title is a toggle')
 })
 
 test('配色全部走 DSH 主题变量（不硬编码深色，浅色主题才不破）', { skip: SKIP }, () => {

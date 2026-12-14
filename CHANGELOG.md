@@ -9,6 +9,26 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.2.19] - 2026-12-14
+
+### Fixed（面板在真实宿主里挤坏）
+- **按真实容器宽度重排设置面板**。0.2.17/0.2.18 的 v2 布局照搬了 1000px 舞台的设计稿，
+  但 DSH 设置弹窗内容区实际只有约 **590 CSS px**（`--device-scale-factor=1.5`）：
+  左栏固定 216px 吃掉 36% 宽度，`.clbs-grid` 的 130px 右对齐标签列把控件压成细条、
+  中文长标签折成三行，六行的「备用模型」说明把控件推出视野。真实宿主截图见
+  `docs/design/panel-v2-in-dsh.png`。
+- rail 改为**横向可换行 chip 条**（竖向列表会白占 8 行高度）。
+- 字段栅格改为**单列、标签在上、左对齐**（590px 下放不下「标签列 + 控件列」）。
+- 说明文字默认 **1 行截断、点击展开**（新增 `Note` 组件）。
+- 三形态矩阵**默认折叠**、点标题展开 —— 展开态会把「保存」按钮推出视野。
+- 画布 `max-width` 960 → 720px（仅防超宽屏铺散，不再是布局依据）。
+
+### Added（回归断言）
+- `client-render.test.mjs` 新增 3 条：rail 必须是横向可换行、字段必须单列左对齐、
+  说明必须默认截断、矩阵必须默认折叠。这些断言直接对应上面每一个真机缺陷。
+- `scripts/preview-panel.mjs` 默认以 **590px** 渲染（可切 900px 对比），
+  避免再次「只按宽舞台验收」。
+
 ## [0.2.18] - 2026-12-14
 
 ### Fixed（激活级致命）

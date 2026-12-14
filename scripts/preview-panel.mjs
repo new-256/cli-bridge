@@ -123,17 +123,19 @@ ${THEME}
 html,body{margin:0;min-height:100%}
 body{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);
   font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding:22px}
-.bar{display:flex;align-items:center;gap:9px;margin:0 auto 14px;max-width:1000px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.bar{display:flex;align-items:center;gap:9px;margin:0 auto 14px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .bar b{color:var(--dsw-alias-label-primary)}
 .bar button{height:26px;padding:0 11px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);
   background:transparent;color:var(--dsw-alias-label-secondary);font:12px/1 inherit;cursor:pointer}
 .bar button:hover{color:var(--dsw-alias-border-brand);border-color:var(--dsw-alias-border-brand)}
-#mount{max-width:1000px;margin:0 auto;background:var(--dsw-alias-bg-layer-1);
+#mount{margin:0 auto;background:var(--dsw-alias-bg-layer-1);
   border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:18px}
 </style></head>
 <body>
 <div class="bar"><b>CLI Bridge 面板 v2 · 视觉验收</b><span id="status">…</span>
 <span style="flex:1"></span>
+<button id="w-narrow">590px（DSH 设置弹窗）</button>
+<button id="w-wide">900px</button>
 <button id="t-dark">暗色</button><button id="t-light">亮色</button>
 <button id="t-agy">AGY</button><button id="t-opencode">OpenCode</button><button id="t-global">总设置</button></div>
 <div id="mount"></div>
@@ -200,6 +202,12 @@ window.__ModuleLoader__ = { load: function (m) { window.__CJS_CLIENT__ = m; } };
 
   document.getElementById('t-dark').onclick = function () { document.body.classList.remove('light'); };
   document.getElementById('t-light').onclick = function () { document.body.classList.add('light'); };
+  // 宽度档位：590px 是 DSH 设置弹窗的真实可用宽度（--device-scale-factor=1.5 下量得）。
+  // 验收必须先在真实宽度下看，再谈宽屏 —— 上一版就是因为只按 1000px 设计才挤坏的。
+  var mount = document.getElementById('mount');
+  document.getElementById('w-narrow').onclick = function () { mount.style.maxWidth = '590px'; };
+  document.getElementById('w-wide').onclick = function () { mount.style.maxWidth = '900px'; };
+  mount.style.maxWidth = '590px';
   function pick(i) { var rows = document.querySelectorAll('.clbv-item'); if (rows[i]) rows[i].click(); }
   document.getElementById('t-agy').onclick = function () { pick(1); };
   document.getElementById('t-opencode').onclick = function () { pick(2); };

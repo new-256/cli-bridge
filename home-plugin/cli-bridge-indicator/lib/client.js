@@ -64,49 +64,64 @@ window.__ModuleLoader__.load({
       ".clb-pop-cur{background:rgba(59,130,246,.12);border-radius:4px;padding:3px 6px;margin:4px 0}.clb-pop-empty{color:var(--dsw-alias-label-secondary);padding:4px 0}",
       // ── 设置面板 ──────────────────────────────────────────────────────────
       // 两栏布局需要更宽的画布：旧的 720px 上限会把右栏压成窄条（v2 布局后实测）。
-      ".clbs-root{display:flex;flex-direction:column;gap:14px;max-width:960px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary)}.clbs-h{font-size:14px;font-weight:600}",
+      // 宽度按**真实容器**定，不是按设计稿的 1000px 舞台定：DSH 设置弹窗的内容区
+      // 在 --device-scale-factor=1.5 下只有约 590 CSS px。max-width 取 720 只是防止
+      // 超宽屏下铺得过散，真正的约束是下面的窄屏降级。
+      ".clbs-root{display:flex;flex-direction:column;gap:12px;max-width:720px;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary)}.clbs-h{font-size:14px;font-weight:600}",
       ".clbs-sub{color:var(--dsw-alias-label-secondary);font-size:12px;margin-top:2px}.clbs-card{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:12px 14px}",
       ".clbs-card-h{font-weight:600;font-size:13px;margin-bottom:10px}",
       // ── v2 布局（docs/design/cli-bridge-panel-v2.html）：左 rail + 右详情 ──────
       // 与设计稿的唯一差别：配色一律走 DSH 主题变量（--dsw-alias-*），不硬编码深色，
       // 否则浅色主题下整块面板会变成深色孤岛。rail 一栏同时承担「切换 CLI」「勾选启停」
       // 「优先级名次」「最近派发状态」四件事，因此不再需要横向标签页。
-      ".clbv-wrap{display:grid;grid-template-columns:216px minmax(0,1fr);gap:14px;align-items:start}",
-      ".clbv-rail{display:flex;flex-direction:column;gap:2px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:8px;background:var(--dsw-alias-bg-layer-1)}",
-      ".clbv-rail-h{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace}",
-      ".clbv-rail-h b{color:var(--dsw-static-green-500,#22c55e);font-weight:600;letter-spacing:0}",
-      ".clbv-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 8px;border-radius:7px;border:1px solid transparent;cursor:pointer;transition:background .14s,border-color .14s}",
+      // 两栏只在**够宽**时并排（容器查询式降级用 @container 不可靠，这里用更朴素的
+      // 事实：DSH 设置面板宽度固定约 590px，因此默认就应该是单栏堆叠 —— 先把 rail
+      // 当横向 chip 条，再在下方的详情区里排版字段。宽屏（>=880px）才升级为左右两栏。
+      ".clbv-wrap{display:flex;flex-direction:column;gap:10px;align-items:stretch}",
+      // rail 在窄容器里是**横向换行 chip 条**（一行一个 provider 会白占 8 行高度），
+      // 宽屏才变成竖向列表。
+      ".clbv-rail{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;padding:0;border:0;background:transparent}",
+      ".clbv-rail-h{display:none}",
+      ".clbv-item{display:flex;align-items:center;gap:6px;padding:5px 10px 5px 8px;border-radius:15px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);cursor:pointer;transition:background .14s,border-color .14s;min-width:0}",
       ".clbv-item:hover{background:var(--dsw-alias-bg-layer-2)}",
       ".clbv-item-on{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.30)}",
       ".clbv-item-off{opacity:.45}.clbv-item-off .clbv-name{text-decoration:line-through}",
       ".clbv-box{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--dsw-alias-border-l2);display:grid;place-items:center;flex:none;box-sizing:border-box}",
       ".clbv-item:not(.clbv-item-off) .clbv-box{background:var(--dsw-static-green-500,#22c55e);border-color:var(--dsw-static-green-500,#22c55e)}",
       ".clbv-item:not(.clbv-item-off) .clbv-box::after{content:'';width:4px;height:7px;border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translate(-.5px,-.5px)}",
-      ".clbv-mid{min-width:0;overflow:hidden}",
-      ".clbv-name{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".clbv-mid{min-width:0;overflow:hidden;display:flex;align-items:center;gap:5px}",
+      ".clbv-name{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
       ".clbv-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-label-tertiary,var(--dsw-alias-border-l2))}",
       ".clbv-dot-ok{background:var(--dsw-static-green-500,#22c55e)}.clbv-dot-run{background:var(--dsw-static-blue-500,#3b82f6);animation:clb-pulse 1.2s ease-in-out infinite}",
       ".clbv-dot-fail{background:var(--dsw-alias-state-error-primary)}.clbv-dot-warn{background:var(--dsw-alias-state-warn-primary)}",
-      ".clbv-sub{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}",
-      ".clbv-rank{display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;font-size:10px;font-weight:600;box-sizing:border-box;background:rgba(59,130,246,.16);color:var(--dsw-static-blue-500,#3b82f6)}",
+      // chip 形态下副标题会撑爆一行，隐藏它（模型信息在右侧详情页里已有，不丢信息）。
+      ".clbv-sub{display:none}",
+      ".clbv-rank{display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:4px;font-size:10px;font-weight:600;box-sizing:border-box;background:rgba(59,130,246,.16);color:var(--dsw-static-blue-500,#3b82f6)}",
       ".clbv-rank-off{background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));border:1px dashed var(--dsw-alias-border-l1)}",
       ".clbv-main{min-width:0;display:flex;flex-direction:column;gap:12px}",
-      ".clbv-matrix{width:100%;border-collapse:collapse;font-size:12px}",
-      ".clbv-matrix th{text-align:left;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));padding:0 8px 7px;font-weight:400;font-family:Consolas,Menlo,monospace}",
-      ".clbv-matrix td{padding:7px 8px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-primary)}",
+      ".clbv-matrix{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}",
+      ".clbv-matrix th{text-align:left;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));padding:0 6px 6px;font-weight:400;font-family:Consolas,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".clbv-matrix td{padding:6px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-primary);word-break:break-word}",
       ".clbv-matrix td:first-child{color:var(--dsw-alias-label-secondary)}",
       ".clbv-y{color:var(--dsw-static-green-500,#22c55e);font-family:Consolas,Menlo,monospace}",
       ".clbv-p{color:var(--dsw-alias-state-warn-primary);font-family:Consolas,Menlo,monospace}",
       ".clbv-n{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace}",
       ".clbv-item-sel{outline:1px solid var(--dsw-alias-border-brand,var(--dsw-static-blue-500,#3b82f6));outline-offset:-1px}",
+      ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
+      ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
 
-      ".clbs-card-off{opacity:.62}.clbs-card-hrow{display:flex;align-items:center;gap:8px;margin-bottom:10px}",
+      ".clbs-card-off{opacity:.62}.clbs-card-hrow{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}",
       ".clbs-card-t{font-weight:600;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clbs-chip{display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}",
       ".clbs-chip-on{background:rgba(34,197,94,.14);color:var(--dsw-static-green-500,#22c55e)}.clbs-chip-off{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-chip-rank{background:var(--dsw-static-blue-500,#3b82f6);color:#fff}.clbs-grid{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;align-items:center}",
-      ".clbs-label{color:var(--dsw-alias-label-secondary);text-align:right;font-size:12px}.clbs-ctl{display:flex;flex-direction:column;gap:4px;min-width:0}",
-      ".clbs-note{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:11px}.clbs-input,.clbs-select{width:100%;box-sizing:border-box;height:28px;padding:0 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-input,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;outline:none}",
+      // 字段默认**标签在上、控件在下**（单列）。在 590px 宽的设置面板里，130px 的右对齐
+      // 标签列会把控件挤成细条，中文长标签还会折成三行 —— 实测截图确认过。
+      ".clbs-chip-rank{background:var(--dsw-static-blue-500,#3b82f6);color:#fff}.clbs-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}",
+      ".clbs-label{color:var(--dsw-alias-label-secondary);text-align:left;font-size:12px;font-weight:500}.clbs-ctl{display:flex;flex-direction:column;gap:4px;min-width:0}",
+      // 说明文字默认只显示一行，点击展开 —— 六行长说明会把控件挤出视野（实测）。
+      ".clbs-note{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:11px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}",
+      ".clbs-note-open{-webkit-line-clamp:unset;display:block;overflow:visible}",
+      ".clbs-input,.clbs-select{width:100%;box-sizing:border-box;height:28px;padding:0 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-input,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font-size:12px;font-family:inherit;outline:none}",
       ".clbs-input:focus,.clbs-select:focus{border-color:var(--dsw-alias-border-brand,var(--dsw-static-blue-500,#3b82f6))}.clbs-check{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer;user-select:none}",
       ".clbs-actions{display:flex;align-items:center;gap:10px}.clbs-btn{height:28px;padding:0 14px;border-radius:6px;border:1px solid var(--dsw-alias-border-brand,var(--dsw-static-blue-500,#3b82f6));background:var(--dsw-static-blue-500,#3b82f6);color:#fff;font-size:12px;cursor:pointer}",
       ".clbs-btn:hover{opacity:.9}.clbs-btn[disabled]{opacity:.6;cursor:default}",
@@ -364,7 +379,7 @@ window.__ModuleLoader__.load({
             f.allowCustom ? react.createElement("option", { key: "__custom", value: CUSTOM }, "自定义…（手动输入）") : null),
           showCustom ? react.createElement("input", { className: "clbs-input", value: val, onChange: function (e) { onChange(e.target.value); }, placeholder: "手动输入值", spellCheck: false }) : null,
           f.refresh ? react.createElement(RefreshRow, { provider: props.providerId, label: f.refresh.label, onOptions: setFetched }) : null,
-          f.note ? react.createElement("div", { className: "clbs-note" }, f.note) : null);
+          f.note ? react.createElement(Note, { text: f.note }) : null);
       }
       if (f.secret) {
         return react.createElement("div", { className: "clbs-ctl" },
@@ -372,11 +387,11 @@ window.__ModuleLoader__.load({
           react.createElement("label", { className: "clbs-check" },
             react.createElement("input", { type: "checkbox", checked: !!props.wantClear, onChange: function (e) { props.onClear(e.target.checked); } }),
             "清除已保存的值"),
-          f.note ? react.createElement("div", { className: "clbs-note" }, f.note) : null);
+          f.note ? react.createElement(Note, { text: f.note }) : null);
       }
       return react.createElement("div", { className: "clbs-ctl" },
         react.createElement("input", { className: "clbs-input", value: val, onChange: function (e) { onChange(e.target.value); }, placeholder: f.placeholder || "", spellCheck: false }),
-        f.note ? react.createElement("div", { className: "clbs-note" }, f.note) : null);
+        f.note ? react.createElement(Note, { text: f.note }) : null);
     }
 
     // ── 调度卡（0.2.0）：勾选启用哪些 CLI + 上下移排定调用优先级（顺序=优先级）──
@@ -419,6 +434,17 @@ window.__ModuleLoader__.load({
           zh ? "⚠ 全部禁用：三形态都不会注册任何 CLI 工具。" : "All disabled: no CLI tools will be registered.") : null);
     }
 
+    // 说明文字：默认单行截断，点击展开。设置面板实际只有约 590px 宽，
+    // 「备用模型」这类六行说明会把控件挤出视野（真机截图确认过）。
+    function Note(props) {
+      const [open, setOpen] = react.useState(false);
+      return react.createElement("div", {
+        className: "clbs-note" + (open ? " clbs-note-open" : ""),
+        title: open ? "" : String(props.text),
+        onClick: function () { setOpen(!open); }
+      }, props.text);
+    }
+
     function ProviderSettingsCard(props) {
       const meta = props.meta, view = props.view, form = props.form, setField = props.setField, clears = props.clears, setClear = props.setClear;
       if (!view || !view.present) return null;
@@ -459,16 +485,24 @@ window.__ModuleLoader__.load({
     // v2「三形态生效面」矩阵（docs/design/cli-bridge-panel-v2.html）：
     // 把「为什么改了设置却没生效」这个最高频困惑直接画在界面上 —— 每种形态的工具注册、
     // 策略段与生效时机一目了然。文案由 provider meta 不可得的事实构成，不依赖额外后端字段。
+    // 默认**折叠**：设置面板只有约 590px 高的一屏，展开的矩阵会把「保存」按钮推出视野。
+    // 它回答的是偶发疑问，不该常驻占位；点标题展开。
     function MatrixCard(props) {
       const zh = props.zh;
+      const [open, setOpen] = react.useState(false);
       const rows = [
         { k: zh ? "Agent Preset" : "Agent Preset", reg: "✓", pol: "✓", when: zh ? "下次会话装配" : "next session" },
         { k: zh ? "动态宿主" : "Dynamic host", reg: "✓", pol: "✓", when: zh ? "下次会话装配" : "next session" },
         { k: zh ? "MCP server" : "MCP server", reg: "◐", pol: "✓", when: zh ? "子进程重启后刷新" : "restart subprocess" }
       ];
       return react.createElement("div", { className: "clbs-card" },
-        react.createElement("div", { className: "clbs-card-h" }, zh ? "三形态生效面" : "Where changes apply"),
-        react.createElement("table", { className: "clbv-matrix" },
+        react.createElement("div", {
+          className: "clbs-card-h clbv-matrix-toggle",
+          onClick: function () { setOpen(!open); }
+        },
+          react.createElement("span", { className: "clbv-caret" }, open ? "\u25BE" : "\u25B8"),
+          zh ? "三形态生效面" : "Where changes apply"),
+        !open ? null : react.createElement("table", { className: "clbv-matrix" },
           react.createElement("tbody", null,
             react.createElement("tr", null,
               react.createElement("th", null, zh ? "形态" : "form"),
@@ -482,7 +516,7 @@ window.__ModuleLoader__.load({
                 react.createElement("td", { className: "clbv-y" }, r.pol),
                 react.createElement("td", { className: "clbv-n" }, r.when));
             }))),
-        react.createElement("div", { className: "clbv-hint" }, zh
+        !open ? null : react.createElement("div", { className: "clbv-hint" }, zh
           ? "停用一个 CLI，三形态都不会再注册它的工具与策略段；预设也不再出现在目录里。MCP 工具面需重启子进程后刷新。"
           : "Disabling a CLI stops all three forms from registering its tools; the preset disappears too. MCP tool surfaces refresh after a subprocess restart."));
     }

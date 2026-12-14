@@ -63,13 +63,17 @@ test('0.2.1 指示灯修复：pill 行只渲染新鲜项目（stale 过滤）', 
   assert.match(SRC, /fresh\[i\]\.cwd/, 'Pill iterates fresh entries')
 })
 
-test('v2 左 rail 布局（docs/design/cli-bridge-panel-v2.html）：点行切换，页面不长', () => {
-  // 0.2.2 的横向标签页在 v2 里被左 rail 取代：rail 一栏同时承担「切换 CLI / 勾选启停 /
-  // 优先级名次 / 当前模型」四件事。**不变式不变**：右栏恒只渲染一张卡，页长不随
-  // provider 数量增长；扩展 = rail 多一行。
-  assert.match(SRC, /clbv-wrap/, 'two-column shell rendered')
-  assert.match(SRC, /\.clbv-wrap\{display:grid;grid-template-columns:216px minmax\(0,1fr\)/, 'rail + detail grid')
-  assert.match(SRC, /\.clbv-rail\{display:flex;flex-direction:column/, 'rail stacks provider rows')
+test('v2 rail 布局：点 chip 切换，页面不长', () => {
+  // 0.2.2 的横向标签页在 v2 里被 rail 取代：rail 一栏同时承担「切换 CLI / 勾选启停 /
+  // 优先级名次」三件事。**不变式不变**：详情区恒只渲染一张卡，页长不随 provider 数量
+  // 增长；扩展 = rail 多一个 chip。
+  //
+  // 布局形态按**真实容器**定：DSH 设置弹窗内容区约 590 CSS px，rail 必须是可换行的
+  // 横向 chip 条；若做成竖向列表会白占 8 行高度（真机截图确认）。
+  assert.match(SRC, /clbv-wrap/, 'rail + detail shell rendered')
+  assert.match(SRC, /\.clbv-wrap\{display:flex;flex-direction:column/, 'shell stacks rail above detail')
+  assert.match(SRC, /\.clbv-rail\{display:flex;flex-direction:row/, 'rail is a horizontal chip row')
+  assert.match(SRC, /\.clbv-rail\{[^}]*flex-wrap:wrap/, 'chips wrap instead of overflowing')
   // hook 顺序红线：tab 状态必须与其它 hook 一起声明，且在 `if (!view)` 早期 return 之前，
   // 否则 view 加载瞬间 hook 数量变化 → React 崩面板。
   const hookPos = SRC.indexOf('react.useState("global")')
@@ -79,7 +83,7 @@ test('v2 左 rail 布局（docs/design/cli-bridge-panel-v2.html）：点行切�
   assert.match(SRC, /tab === "global"/, 'global row shows only the dispatch card')
   // rail 行必须在切换前就能看出「启用与否」和「优先级名次」——这是相对旧标签页的净增益。
   assert.match(SRC, /clbv-item-on|clbv-item-off/, 'rail row reflects enabled state')
-  assert.match(SRC, /clbv-rank/, 'rail row shows priority rank')
+  assert.match(SRC, /clbv-rank/, 'rail chip shows priority rank')
   assert.match(SRC, /e\.stopPropagation\(\); if \(railSupported\) dispToggle/, 'checkbox toggles without switching the pane')
   assert.match(SRC, /activeMeta \? react\.createElement\(ProviderSettingsCard/, 'selected provider renders a single card')
   assert.doesNotMatch(SRC, /clbs-cards/, 'vertical grid stacking removed (page length must not grow per provider)')
