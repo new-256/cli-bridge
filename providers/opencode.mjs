@@ -26,6 +26,25 @@ export { candidateExePaths, resolveExePrefix, parseModelList }
 function nowIso() { return new Date().toISOString() }
 
 /**
+ * opencode 的版本探测名清单。
+ *
+ * opencode 有两种安装形态，命令名不同，而且本机实测**都不在 PATH 上**：
+ *   ① npm 全局包 opencode-ai → PATH 上是 `opencode`
+ *   ② 桌面版 → %LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe
+ *      （桌面版不把 CLI 加到 PATH，所以纯按名字永远探不到）
+ *
+ * 这里把两种都列上，探测时逐个试。写不存在的路径没有副作用（会 ENOENT 跳过）。
+ */
+function buildOpencodeProbeNames() {
+  const out = ['opencode', 'opencode-cli']
+  const local = String(process.env.LOCALAPPDATA || '').trim()
+  if (local) {
+    out.push(local + '\\Programs\\ai.opencode.desktop\\resources\\opencode-cli.exe')
+  }
+  return out
+}
+
+/**
  * 备用模型清单归一（六家同一语义；各 provider 自带副本以遵守沙箱"同作用域、禁止跨文件 import"纪律）。
  * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
  */
@@ -415,6 +434,16 @@ export default function defineProvider(deps = {}) {
       bin: 'opencode',
       note: 'OpenCode 官方 npm 包。安装后需在终端运行一次 opencode 完成认证。'
     },
+
+    /**
+     * 版本探测提示（core/version-kit.mjs 消费）。
+     *
+     * 为什么需要它：exeName 是 `opencode-cli`（桌面版 resources 下的真实文件名），
+     * 但 PATH 上/桌面版默认安装的可执行入口是 `opencode`。只按 exeName 探测会
+     * 把已装的 opencode 误报成「未安装」（实测踩到）。
+     * 这里把两个名字都列上，探测时逐个试。
+     */
+    versionProbeNames: buildOpencodeProbeNames(),
     settings: {
       keys: ['binPath', 'defaultModel', 'defaultAgent', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', defaultAgent: '', backupModels: '' }),

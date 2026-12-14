@@ -125,6 +125,9 @@ export default function defineDsh(deps) {
       bin: 'dsh',
       note: "DeepSeek Harness CLI。注意：DSH 桌面版已自带 bin.js，通常不需要单独安装。"
     },
+    // 版本探测：不在这里声明裸名 —— 桌面版没有全局 dsh 命令，只有 backend 下的
+    // bin.js，必须由 dshResolveExePrefix 解析（它会返回 [node, bin.js]）。
+    // 若这里写 ['dsh']，探测会先试裸名并失败，掩盖了真正的解析结果。
     settings: {
       keys: ['binPath', 'profile', 'defaultModel', 'backupModels'],
       defaults: () => ({ binPath: '', profile: DEFAULT_PROFILE, defaultModel: '', backupModels: '' }),

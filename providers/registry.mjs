@@ -23,6 +23,13 @@ import defineZcode from './zcode.mjs'
 import defineQoder from './qoder.mjs'
 import defineCursor from './cursor.mjs'
 import defineTrae from './trae.mjs'
+// 模块命名空间：用于把各家导出的 `resolve*` 辅助函数（可执行文件解析等）
+// 挂到描述符上，供面板的版本探测使用。见 createProvider 里的说明。
+import * as dshMod from './dsh.mjs'
+import * as piMod from './pi.mjs'
+import * as opencodeMod from './opencode.mjs'
+import * as qoderMod from './qoder.mjs'
+import * as cursorMod from './cursor.mjs'
 // ACP 传输声明（adapter 层）：只读数据，不执行任何 CLI；旧 provider 行为零改动。
 import { ACP_PROTOCOL, getAcpAdapter } from './acp/adapter.mjs'
 import { EXEC_PROTOCOL } from './acp/routing.mjs'
@@ -77,8 +84,17 @@ const defs = {
   zcode: defineZcode,
   qoder: defineQoder,
   cursor: defineCursor,
-  trae: defineTrae
-}
+    trae: defineTrae
+  }
+
+  /** 模块命名空间（只有需要额外辅助函数的 provider 才登记）。 */
+  const mods = {
+    dsh: dshMod,
+    pi: piMod,
+    opencode: opencodeMod,
+    qoder: qoderMod,
+    cursor: cursorMod
+  }
 
 /**
  * 构造某 provider 的描述符实例。
@@ -86,17 +102,28 @@ const defs = {
  * @param {object} [deps] 宿主形态注入（{ env, process, nodeFs, nodeChild, nodePath, log }）。
  * @returns descriptor（见 PROVIDER-CONTRACT.md §1）
  */
-export function createProvider(id, deps) {
-  const factory = defs[id]
-  if (!factory) throw new Error('cli-bridge: unknown provider ' + JSON.stringify(id))
-  const descriptor = factory(deps || {})
-  // 新能力用可选字段挂载：既有 28 字段一个不动，旧调用方零感知。
-  // 已声明 transports 的 provider（未来双形态）优先，绝不覆盖。
-  if (descriptor && !descriptor.transports && !Object.isFrozen(descriptor)) {
-    try { descriptor.transports = providerTransports(id) } catch (e) { /* 冻结对象：留给调用方 attach */ }
+  export function createProvider(id, deps) {
+    const factory = defs[id]
+    if (!factory) throw new Error('cli-bridge: unknown provider ' + JSON.stringify(id))
+    const descriptor = factory(deps || {})
+    // 新能力用可选字段挂载：既有 28 字段一个不动，旧调用方零感知。
+    // 已声明 transports 的 provider（未来双形态）优先，绝不覆盖。
+    if (descriptor && !descriptor.transports && !Object.isFrozen(descriptor)) {
+      try { descriptor.transports = providerTransports(id) } catch (e) { /* 冻结对象：留给调用方 attach */ }
+    }
+    // 可执行文件解析器挂到描述符上。
+    //
+    // 各家把 `<id>ResolveExePrefix` 导出在**模块层**（不在描述符上），
+    // 而版本探测需要它才能处理 dsh 这种「只有 bin.js、没有全局命令」的形态。
+    // 这里按命名约定把它们搬上来，调用方（面板版本路由）不必知道模块内部结构。
+    if (descriptor && !Object.isFrozen(descriptor)) {
+      const resolverName = id + 'ResolveExePrefix'
+      if (typeof descriptor[resolverName] !== 'function' && mods[id] && typeof mods[id][resolverName] === 'function') {
+        try { descriptor[resolverName] = mods[id][resolverName] } catch (e) { /* 冻结：跳过 */ }
+      }
+    }
+    return descriptor
   }
-  return descriptor
-}
 
 /** 轻量元信息（不构造描述符也能拿到，用于路由/展示层预建骨架）。 */
 export function providerMeta(id) {

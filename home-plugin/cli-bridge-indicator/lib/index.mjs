@@ -29,6 +29,8 @@ import { MCP_BRIDGE_STALE_MS, normalizeMcpBridge, projectName } from '../../../c
 // 一键安装：声明在 provider 描述符里（providers/<id>.mjs 的 install 字段），
 // 执行逻辑在这里，UI 只负责点按钮 —— 命令文本不硬编码在客户端。
 import { normalizeInstallSpec, buildInstallCommand, summarizeInstallOutput } from '../../../core/install-kit.mjs'
+// 版本探测：决定总设置页每家显示「安装按钮 / 版本号 / 升级按钮」。
+import { probeLocalVersion, probeNpmLatest, decideVersionState } from '../../../core/version-kit.mjs'
 import { settingsView, parseSettingsBody, readSettingsFile, writeSettingsFile, SETTINGS_FILE_NAME, effectiveSettings, schedulingOf } from './settings.mjs'
 import { declareBridgePresets } from './preset-declarations.mjs'
 
@@ -474,6 +476,79 @@ export function apply(ctx) {
         kind: 'exact', path: '/agy-indicator/quota',
         handler: async (req, res) => { agyQuota(res); }
       }, 'cli-bridge: agy quota route'))
+      // 版本总览（GET /cli-bridge/versions）—— 总设置页的「安装/升级」按钮数据源。
+      //
+      // 一次返回全部 14 家的状态，避免面板为每家发一个请求（14 次串行会很慢）。
+      // 每家探测两件事：本地版本（`<bin> --version`）与 npm 最新版（`npm view`）。
+      // 全部并发 + 各自超时，最坏情况等于单个超时（5~8s），不是累加。
+      //
+      // 缓存 60s：这页会被反复打开，但版本不会秒级变化。带 force=1 可绕过。
+      webCtx.effect(() => ws.register({
+        kind: 'exact', path: '/cli-bridge/versions',
+        handler: (req, res) => {
+          const method = String((req && req.method) || 'GET').toUpperCase()
+          if (method !== 'GET' && method !== 'POST') { jsonRes(res, 405, { error: 'method not allowed' }); return }
+          const force = /[?&]force=1/.test(String((req && req.url) || ''))
+          const now = Date.now()
+          if (!force && versionsCache.at && now - versionsCache.at < 60000 && versionsCache.data) {
+            jsonRes(res, 200, Object.assign({}, versionsCache.data, { cached: true }))
+            return
+          }
+          Promise.all(PROVIDER_IDS.map(async (id) => {
+            let d = null
+            try {
+              const nodeChild = await import('node:child_process')
+              const nodeFs = await import('node:fs')
+              d = createProvider(id, { env: process.env, process, nodeChild, nodeFs })
+            } catch (e) {
+              return { id, installed: false, local: null, latest: null, state: 'absent', error: 'provider load failed' }
+            }
+            let spec = null
+            try { spec = normalizeInstallSpec(d && d.install) } catch (e) { spec = null }
+            // 按候选列表逐个试，第一个能报出版本号的即采用。
+            // 单个候选失败（PATH 上没有这个名字）不代表没装 —— 见 versionProbeCandidates 的注释。
+            let local = { installed: false, version: null, raw: '' }
+            let cands = []
+            try { cands = versionProbeCandidates(id, d) } catch (e) { cands = [] }
+            for (const c of cands) {
+              const r = await probeLocalVersion(c, {})
+              if (r && r.installed) { local = r; break }
+              // 记下最后一次尝试的原始输出，便于诊断（例如「命令存在但不是 CLI」）
+              if (!local.raw) local = r || local
+            }
+            // 只有 npm 安装方式才有可比的「最新版」。manual / powershell 没有中央版本源，
+            // 不报「有更新」——不确定比谎报更糟。
+            let latest = null
+            let latestErr = null
+            if (spec && spec.kind === 'npm' && spec.package) {
+              const r = await probeNpmLatest(spec.package, {})
+              if (r.ok) latest = r.latest
+              else latestErr = r.error
+            }
+            const dec = decideVersionState({ installed: local.installed, local: local.version, latest })
+            return {
+              id,
+              label: (d && d.label) || id,
+              installed: local.installed,
+              local: local.version,
+              latest,
+              state: dec.state,
+              badge: dec.badge,
+              // install 声明 → 面板决定按钮文案（安装 / 升级）
+              install: spec ? { kind: spec.kind, package: spec.package || null, bin: spec.bin || null, manual: spec.kind === 'manual' } : null,
+              note: (spec && spec.note) || null,
+              error: local.error || latestErr || null
+            }
+          })).then((rows) => {
+            const payload = { ok: true, at: now, providers: rows }
+            versionsCache.at = now
+            versionsCache.data = payload
+            jsonRes(res, 200, payload)
+          }).catch((e) => {
+            jsonRes(res, 200, { ok: false, error: String(e && e.message || e) })
+          })
+        }
+      }, 'cli-bridge: versions route'))
       // 一键安装（POST /cli-bridge/install { provider, dryRun? }）
       //
       // 只在用户**显式点按钮**时才跑，绝不在挂载时自动执行。
@@ -584,6 +659,91 @@ export function apply(ctx) {
 }
 
 let quotaCache = { at: 0, data: null }
+
+/** 版本总览缓存（60s）：面板反复打开时不必每次都 spawn 14 个进程。 */
+let versionsCache = { at: 0, data: null }
+
+/**
+ * 取某个 provider 的可执行前缀，用于 `--version` 探测。
+ *
+ * 各家导出自己的解析函数，但命名不统一，且手写的 8 家走 runner 内部解析。
+ * 这里按命名约定去找，找不到就退回 exeName（让 PATH 解析）。
+ * version 探测只需要「能跑 --version 的东西」，退路足够好。
+ */
+function resolveProviderExePrefix(id, d) {
+  if (!d) return null
+  const binEnv = Array.isArray(d.binEnvVars) ? d.binEnvVars : []
+  for (const k of binEnv) {
+    const v = String(process.env[k] || "").trim()
+    if (v) return /\.(mjs|cjs|js)$/i.test(v) ? [process.execPath, v] : [v]
+  }
+  // dsh / pi 这类有 bin.js 的：优先用它们自己的解析（能处理 node + js 组合）
+  const resolverName = id + "ResolveExePrefix"
+  if (typeof d[resolverName] === "function") {
+    try {
+      const r = d[resolverName](process.env, "")
+      if (Array.isArray(r) && r.length && r[0]) return r
+    } catch (e) { /* 退回下面 */ }
+  }
+  const exe = String(d.exeName || "").trim()
+  return exe ? [exe] : null
+}
+
+/**
+ * 版本探测的候选前缀列表（按顺序试，第一个能跑出 semver 的即采用）。
+ *
+ * 为什么需要多个：exeName 是「桥接 spawn 时用的名字」，不一定等于「用户 PATH 上的
+ * 命令」。实测踩到的例子：
+ *   - opencode 的 exeName 是 opencode-cli，但 PATH 上装的是 opencode
+ *     （npm 包 opencode-ai 提供的 bin 就叫 opencode），只用 exeName 永远探不到
+ *   - dsh 在桌面版里没有全局命令，只有 backend 下的 bin.js
+ * 所以把「自己的解析器 → 环境变量 → exeName → 常见别名」都列上。
+ */
+function versionProbeCandidates(id, d) {
+  const out = []
+  const push = (v) => {
+    if (!v) return
+    const key = Array.isArray(v) ? v.join(" ") : String(v)
+    if (!out.some((x) => (Array.isArray(x) ? x.join(" ") : String(x)) === key)) out.push(v)
+  }
+  if (!d) return out
+  const bareNames = /^(dsh|pi|zcode|qodercli|cursor-agent|trae-cn|opencode-cli)$/
+
+  // 0) provider 自己声明的探测名清单（优先级最高，覆盖 exeName 与用户 PATH 不一致的情况）
+  const declared = Array.isArray(d.versionProbeNames) ? d.versionProbeNames : []
+  for (const n of declared) {
+    const v = String(n || '').trim()
+    if (v) push([v])
+  }
+
+  // 1) provider 自己的解析器（能处理 node + bin.js 的组合）
+  const resolverName = id + "ResolveExePrefix"
+  if (typeof d[resolverName] === "function") {
+    try {
+      const r = d[resolverName](process.env, "")
+      // 解析器返回裸名时跳过 —— 它只是「让它自己去 PATH 找」，没有信息增量
+      // 解析器返回「单个裸名」时跳过 —— 那只是「让它自己去 PATH 找」，没有信息增量。
+      // 但 [node, bin.js] 这种两段式必须保留：它把真正的脚本路径带出来了
+      // （dsh 桌面版就是这种形态，裸名 dsh 在 PATH 上根本不存在）。
+      const isSingleBare = Array.isArray(r) && r.length === 1 && bareNames.test(String(r[0]))
+      if (Array.isArray(r) && r.length && r[0] && !isSingleBare) push(r)
+    } catch (e) { /* 继续 */ }
+  }
+  // 2) 环境变量显式指定
+  const binEnv = Array.isArray(d.binEnvVars) ? d.binEnvVars : []
+  for (const k of binEnv) {
+    const v = String(process.env[k] || "").trim()
+    if (v) push(/\.(mjs|cjs|js)$/i.test(v) ? [process.execPath, v] : [v])
+  }
+  // 3) exeName
+  const exe = String(d.exeName || "").trim()
+  if (exe) push([exe])
+  // 4) 常见别名：exeName 去掉 -cli 后缀、或 provider id 本身
+  const stripped = exe.replace(/[-_]?cli$/i, "")
+  if (stripped && stripped !== exe) push([stripped])
+  if (id && id !== exe && id !== stripped) push([id])
+  return out
+}
 function agyQuota(res) {
   // 额度脚本定位：CLI_BRIDGE_AGY_QUOTA 显式覆盖 > 本包内 bin/agy-quota.mjs（由模块
   // 真实路径推导）。绝不硬编码用户桌面路径（历史教训：agy 旧版把

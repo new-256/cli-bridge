@@ -1,0 +1,86 @@
+// tests/keystone/version-kit.test.mjs — 版本探测与三态判定的闸门。
+//
+// 为什么值得专门测：版本探测的每一步都踩过坑，而且每个坑都不报错、只是**答错**：
+//   - `\b(\d+\.\d+\.\d+)` 匹配不了 `opencode v2.5.1`（v 与 2 之间无 \b）
+//     → 已装的 CLI 被显示成「未安装」
+//   - exeName 不等于 PATH 上的命令名（opencode 的 exeName 是 opencode-cli）
+//     → 同样显示成「未安装」
+//   - `node bin.js --version` 里 --version 被 node 自己吃掉，返回 node 的版本
+//     → 把 dsh 显示成 v24.4.0
+// 这些都必须钉死。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { parseVersionText, compareVersions, decideVersionState } from '../../core/version-kit.mjs'
+import { PROVIDER_IDS, createProvider } from '../../providers/registry.mjs'
+import { normalizeInstallSpec } from '../../core/install-kit.mjs'
+
+test('parseVersionText：覆盖所有实测过的 --version 输出格式', () => {
+  const cases = [
+    ['1.5.30', '1.5.30'],                                  // agy
+    ['opencode v2.5.1', '2.5.1'],                          // opencode：v 前缀，曾导致误判未装
+    ['2.1.346 (Claude Code)', '2.1.346'],                  // claude：带说明文字
+    ['codex-cli 0.175.0', '0.175.0'],                      // codex：带产品名前缀
+    ['0.73.1', '0.73.1'],                                  // pi
+    ['0.30.0', '0.30.0'],                                  // qwen
+    ['v0.2.2-rc.5', '0.2.2-rc.5'],                         // dsh：v 前缀 + prerelease
+    ['no version here', null],                             // 无版本
+    ['', null]
+  ]
+  for (const [input, want] of cases) {
+    assert.equal(parseVersionText(input), want, 'parseVersionText(' + JSON.stringify(input) + ')')
+  }
+})
+
+test('compareVersions：主次修订 + prerelease 优先级', () => {
+  assert.equal(compareVersions('0.175.0', '0.177.4'), -1, '旧 < 新')
+  assert.equal(compareVersions('0.8.8', '0.1.18'), 1, '0.8.8 高于 0.1.18（逐段比，不是字符串比）')
+  assert.equal(compareVersions('2.1.346', '2.1.346'), 0, '相同')
+  assert.equal(compareVersions('0.3.0-rc.2', '0.3.0'), -1, 'prerelease 低于正式版')
+  assert.equal(compareVersions('1.0.0', '1.0.0-beta'), 1, '正式版高于 prerelease')
+  assert.equal(compareVersions('1.0.0-rc.1', '1.0.0-rc.2'), -1, 'prerelease 逐段比')
+})
+
+test('decideVersionState：三态语义与实际 UI 文案一致', () => {
+  // 未装 → 显示「安装」按钮
+  assert.deepEqual(decideVersionState({ installed: false }), { state: 'absent', badge: '' })
+  // 已装且最新 → 只显示版本号（无按钮）
+  assert.deepEqual(decideVersionState({ installed: true, local: '2.1.346', latest: '2.1.346' }),
+    { state: 'current', badge: '2.1.346' })
+  // 已装有新版 → 显示「旧 → 新」+ 升级按钮
+  assert.deepEqual(decideVersionState({ installed: true, local: '0.175.0', latest: '0.177.4' }),
+    { state: 'outdated', badge: '0.175.0 → 0.177.4' })
+  // 已装但无中央版本源（agy 桌面版）→ 只显示本地版本，不谎报「有更新」
+  assert.deepEqual(decideVersionState({ installed: true, local: '1.5.30', latest: null }),
+    { state: 'unknown', badge: '1.5.30' })
+  // 本地比最新还新（预发布）→ 仍算 current，不提示降级
+  assert.deepEqual(decideVersionState({ installed: true, local: '0.180.0', latest: '0.177.4' }),
+    { state: 'current', badge: '0.180.0' })
+})
+
+test('每个 provider 的 install 声明要么合法要么为空', () => {
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    // normalizeInstallSpec 对残缺声明会抛错，这里就是验证它不抛
+    assert.doesNotThrow(() => normalizeInstallSpec(d.install), id + ': install 声明不合法')
+  }
+})
+
+test('声明了 npm 安装方式的，必须同时给出 package（否则无法查最新版）', () => {
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    const spec = normalizeInstallSpec(d.install)
+    if (!spec || spec.kind !== 'npm') continue
+    assert.equal(typeof spec.package, 'string', id + ': npm 方式必须有 package')
+    assert.ok(spec.package.length > 0, id + ': package 不能为空')
+  }
+})
+
+test('无 CLI 的 provider 不得声明 install（避免给出必然失败的按钮）', () => {
+  // zcode / trae 只有 GUI，没有可安装的 CLI。
+  for (const id of ['zcode', 'trae']) {
+    const d = createProvider(id, { env: {} })
+    assert.equal(d.install, null, id + ': 无 CLI 的 provider 不应声明 install')
+    assert.ok(/NO_CLI|NO_HEADLESS/.test(String(d.unavailableStatus)),
+      id + ': 状态码应表明「无命令行」，实际 ' + d.unavailableStatus)
+  }
+})

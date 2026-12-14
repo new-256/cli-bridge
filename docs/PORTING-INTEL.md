@@ -141,3 +141,59 @@ Get-Command dsh
 3. **prompt 位置**：只有 qoder/cursor/pi 是末尾位置参数；zcode/qoder 用 `--prompt` 或 `-p`。
    写错会导致 prompt 被当成子命令。
 4. **零依赖**：只用 node: 内建。
+
+---
+
+# ACP 官方 Agent 目录核对（2026-12-15）
+
+来源：https://agentclientprotocol.com/get-started/agents
+（实际抓 `.md` 源：https://agentclientprotocol.com/get-started/agents.md，
+页面是 JS 渲染的，抓 HTML 只能得到脚本）
+
+## 结论：我们 14 家里有 6 家的 ACP 能力之前漏掉了
+
+| 我们的 provider | 我们当前声明 | 官方目录 | 结论 |
+| --- | --- | --- | --- |
+| opencode | ACP `opencode acp` | `opencode acp` | ✅ 一致 |
+| qwen | ACP `qwen --acp` | Qwen Code 有 ACP（editor setup） | ✅ 一致 |
+| mimo | ACP `mimo acp` | 官方目录**无 mimo** | ⚠️ 我们实测握手通过，保留；但不在官方目录 |
+| agy | ACP `agy acp` | 官方目录**无 agy** | ⚠️ 同上 |
+| codebuddy | ACP `codebuddy --acp` | 官方目录**无 codebuddy** | ⚠️ 同上 |
+| **claude** | 声明「不支持」 | **`claude-agent-acp` 适配器可用** | ❌ **可补** |
+| **codex** | 声明「不支持」 | **`codex-acp` 适配器可用** | ❌ **可补** |
+| **cursor** | 声明「不支持」 | **Cursor CLI 有 ACP 集成** | ❌ **可补** |
+| **qoder** | 声明「不支持」 | **`qoder --acp`** | ❌ **可补** |
+| **pi** | 声明「不支持」（我曾断言 rpc≠ACP） | **`pi-acp` 适配器可用** | ❌ **可补** |
+| minimax | 声明「不支持」 | `mcode acp`（Minion Code，**可能是不同产品**） | ⚠️ 需核实是否同一个 mcode |
+
+## 这些「不支持」是怎么来的（自我检讨）
+
+我之前对 claude / codex / cursor / pi 判定「不支持 ACP」，依据是**直接看 CLI 自己的
+`--help`**，没有看 ACP 官方目录。事实是它们多数**通过独立适配器**提供 ACP：
+
+- claude → `claude-agent-acp`（github.com/zed-industries/claude-agent-acp）
+- codex → `codex-acp`（github.com/agentclientprotocol/codex-acp）
+- pi → `pi-acp`（github.com/svkozak/pi-acp）
+- cursor / qoder → CLI 自身就带 ACP
+
+**教训**：判断「某 CLI 是否支持 ACP」，不能只看它的 `--help`，必须查 ACP 官方目录
+（适配器是对外契约的一部分）。这与本项目「失败要响亮」的精神一致 ——
+我应该说「未核实」，而不是断言「不支持」。
+
+## 另外值得注意的几家（官方目录里但我们完全没接）
+
+以下在专业场景里较常用，且明确支持 ACP：
+
+- **Gemini CLI** — `gemini --acp`
+- **Kimi CLI** — `kimi acp`
+- **GitHub Copilot CLI** — `copilot --acp --stdio`（public preview）
+- **Junie (JetBrains)** — `junie --acp true`
+- **Kiro CLI** — `kiro-cli acp`
+- **Augment Code** — `auggie --acp`
+- **Mistral Vibe** — `vibe-acp`
+- **OpenHands** — `openhands acp`
+- **OpenClaw** — `openclaw acp`（gateway bridge）
+- **Cline** / **Factory Droid** / **Grok Build** / **Poolside** 等
+
+参照项目只接了 14 家，但 ACP 生态有 60+ 家。若要继续扩展，Gemini / Kimi / Copilot
+三家优先级最高（用户基数大、ACP 命令明确）。

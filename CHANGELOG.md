@@ -9,6 +9,66 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.6.0] - 2026-12-15
+
+### Added
+- **总设置页的版本总览**：按你的要求，安装相关按钮统一收到**总设置页**，
+  不再分散在各家卡片里。每家的显示规则是：
+
+  | 状态 | 显示 |
+  | --- | --- |
+  | 已安装、最新 | 只显示当前版本号（无按钮） |
+  | 已安装、有新版本 | `旧版本 → 新版本` + **升级**按钮 |
+  | 未安装 | 「未安装」+ **安装**按钮 |
+  | 无 CLI（zcode / trae） | 如实标注，不给按钮 |
+  | 无中央版本源（agy 桌面版） | 只显示本地版本，不谎报「有更新」 |
+
+  实测结果（本机）：
+  ```
+  agy        unknown    1.5.30
+  codebuddy  current    2.191.1
+  mimo       outdated   0.1.18 → 0.8.8
+  opencode   current    2.5.1
+  claude     current    2.1.346
+  codex      outdated   0.175.0 → 0.177.4
+  qwen       current    0.30.0
+  pi         current    0.73.1
+  dsh        current    0.2.2-rc.5
+  ```
+
+  版本数据 60s 缓存 + 逐家并发探测（各自 5s / 8s 超时），最坏等待等于单个超时而非累加。
+
+### Fixed（版本探测踩过的四个坑，每个都只会「答错」而不报错）
+
+1. **`opencode v2.5.1` 解析不出**：原正则要求数字前有 `\b`，但 `v` 与 `2` 之间
+   没有词边界（都是单词字符），已装的 opencode 被显示成「未安装」。
+2. **exeName ≠ PATH 上的命令名**：opencode 的 exeName 是 `opencode-cli`，
+   而实际命令是 `opencode`；桌面版还把 CLI 放在 resources 目录里不加入 PATH。
+   新增 `versionProbeNames` 声明，按候选列表逐个试。
+3. **`node bin.js --version` 拿到的是 node 的版本**（`v24.4.0`），把 dsh 显示成
+   node 版本。已禁止「只有解释器」的前缀冒充 CLI。
+4. **解析器挂在模块层而非描述符**：`dshResolveExePrefix` 等式子函数只在模块导出，
+   面板拿不到。registry 现在按命名约定把它们挂到描述符上。
+
+### Fixed（ACP 能力认定错误）
+
+- 读了 [ACP 官方 Agent 目录](https://agentclientprotocol.com/get-started/agents) 后发现：
+  我之前对 **claude / codex / cursor / qoder / pi** 判定「不支持 ACP」是**错的**。
+
+  它们多数通过**独立适配器**提供 ACP，例如 `claude-agent-acp`、`codex-acp`、
+  `pi-acp`；cursor 与 qoder 的 CLI 本身就带 ACP（`qoder --acp`）。
+  我当时的依据只是各自 CLI 的 `--help`，没有查官方目录 —— 适配器是对外契约的一部分，
+  只查 `--help` 会得出错误结论。
+
+  完整核对表与「官方目录里但本项目完全没接的 10+ 家」已记入
+  `docs/PORTING-INTEL.md`，包括 Gemini CLI / Kimi CLI / GitHub Copilot CLI /
+  Junie / Kiro 等。这次先做结论记录，接入留待后续版本。
+
+### 测试
+765 tests / 762 pass / 0 fail / 3 skip。新增 `tests/keystone/version-kit.test.mjs`
+钉死四种真实版本输出格式、semver prerelease 比较，以及「无 CLI 的 provider
+不得声明 install」。
+
 ## [0.5.1] - 2026-12-15
 
 ### Added

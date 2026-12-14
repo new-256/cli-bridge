@@ -180,6 +180,8 @@ export function defineProvider(spec, deps) {
     // 一键安装声明（core/install-kit.mjs 消费）。未声明 = 不支持一键安装，
     // 面板据此决定是否渲染安装按钮 —— 不给按钮好过一个点了必然失败的按钮。
     install: s.install || null,
+    // 版本探测时额外要试的命令名（exeName 不一定等于用户 PATH 上的命令）。
+    versionProbeNames: Array.isArray(s.versionProbeNames) ? s.versionProbeNames.slice() : null,
 
     // 工具执行逻辑：未声明时由调用方（bridge-kit）走通用路径
     runToolLogic: s.runToolLogic || null,

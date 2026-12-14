@@ -135,7 +135,14 @@ window.__ModuleLoader__.load({
       ".clbs-install-note{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
       ".clbs-install-cmd{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:4px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);max-width:100%;overflow-x:auto;white-space:nowrap}",
       ".clbs-install-tail{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;max-height:140px;overflow:auto;margin:0;padding:6px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);max-width:100%;white-space:pre-wrap;word-break:break-all}",
-      ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
+        // 版本总览行：名字 | 版本徽标 | 按钮
+        ".clbs-ver-row{display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:12px;border-bottom:1px solid var(--dsw-alias-border-l1)}",
+      ".clbs-ver-row:last-child{border-bottom:none}",
+      ".clbs-ver-name{flex:0 0 auto;min-width:88px;color:var(--dsw-alias-label-primary);font-weight:600}",
+      ".clbs-ver-badge{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary)}",
+      ".clbs-ver-out{background:var(--dsw-alias-state-warning-bg,var(--dsw-alias-bg-l2));color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-primary))}",
+        ".clbs-ver-none{background:transparent;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+        ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
 
@@ -519,6 +526,91 @@ window.__ModuleLoader__.load({
         f.note ? react.createElement(Note, { text: f.note }) : null);
     }
 
+    // ── CLI 版本总览（总设置页）：安装 / 版本号 / 升级 三态 ─────────────────
+    //
+    // 用户明确要求：已装就显示版本，有新版给「升级」，没装给「安装」，
+    // 而且这些按钮要放在**总设置页**（不是分散在各家卡片里）。
+    //
+    // 数据一次拉齐（GET /cli-bridge/versions），不在前端逐家发请求。
+    function VersionsBar(props) {
+      const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
+      const st = react.useState({ phase: "idle", rows: null, busy: null, msg: null });
+      const s = st[0], set = st[1];
+
+      const load = function (force) {
+        set({ phase: "loading", rows: s.rows, busy: null, msg: null });
+        fetch("/cli-bridge/versions" + (force ? "?force=1" : "")).then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok) { set({ phase: "done", rows: null, busy: null, msg: (j && j.error) || "load failed" }); return; }
+            set({ phase: "done", rows: j.providers || [], busy: null, msg: null });
+          })
+          .catch(function (e) { set({ phase: "done", rows: null, busy: null, msg: String(e && e.message || e) }); });
+      };
+
+      // 首次挂载自动拉一次（面板打开就该看到版本，不必再点一下）。
+      react.useEffect(function () { if (!s.rows && s.phase === "idle") load(false); }, []);
+
+      const doInstall = function (id) {
+        set({ phase: "done", rows: s.rows, busy: id, msg: null });
+        fetch("/cli-bridge/install", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: id })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (j && j.ok) {
+            set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: true, text: (zh ? "✓ 已安装 " : "✓ installed ") + (j.bin || id) + (zh ? "（刷新版本中…）" : " (refreshing…)") } });
+            load(true);
+          } else {
+            set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: false, text: (zh ? "✗ 失败：" : "✗ failed: ") + String((j && (j.error || j.detail)) || "unknown") + (j && j.display ? "\n$ " + j.display : "") + (j && j.tail ? "\n" + j.tail : "") } });
+          }
+        }).catch(function (e) {
+          set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: false, text: String(e && e.message || e) } });
+        });
+      };
+
+      const rows = s.rows || [];
+      const outdatedCount = rows.filter(function (r) { return r.state === "outdated"; }).length;
+      const absentCount = rows.filter(function (r) { return r.state === "absent"; }).length;
+
+      return react.createElement("div", { className: "clbs-card" },
+        react.createElement("div", { className: "clbs-card-h" },
+          (zh ? "CLI 版本与安装" : "CLI versions & install"),
+          s.phase === "loading" ? react.createElement("span", { className: "clbs-chip", style: { marginLeft: "8px" } }, zh ? "探测中…" : "probing…") : null),
+        react.createElement("div", { className: "clbs-sub", style: { margin: "-4px 0 8px" } },
+          zh ? ("已安装显示当前版本；有新版给「升级」；未安装给「安装」。" +
+                 (outdatedCount ? "　可升级 " + outdatedCount + " 家。" : "") +
+                 (absentCount ? "未安装 " + absentCount + " 家。" : ""))
+             : ("Installed shows its version; an update offers Upgrade; missing offers Install.")),
+        react.createElement("div", { style: { display: "flex", gap: "6px", marginBottom: "8px" } },
+          react.createElement("button", { type: "button", className: "clbs-btn", onClick: function () { load(true); }, disabled: s.phase === "loading" },
+            zh ? "重新探测" : "Re-probe")),
+        s.msg ? react.createElement("div", { className: "clbs-msg " + (s.msg.ok ? "" : "clbs-msg-err"), style: { marginBottom: "8px", whiteSpace: "pre-wrap", fontFamily: s.msg.ok ? "inherit" : "ui-monospace,Consolas,monospace", fontSize: "11px" } }, s.msg.text) : null,
+        rows.map(function (r) {
+          const busy = s.busy === r.id;
+          const canInstall = r.install && !r.install.manual;
+          const btnLabel = r.state === "outdated" ? (zh ? "升级" : "Upgrade")
+            : r.state === "absent" ? (zh ? "安装" : "Install") : null;
+          return react.createElement("div", { key: r.id, className: "clbs-ver-row" },
+            react.createElement("span", { className: "clbs-ver-name" }, r.label || r.id),
+            // 版本徽标：已装显示版本；过期显示 "旧 → 新"；未装显示「未安装」
+            react.createElement("span", {
+              className: "clbs-ver-badge" + (r.state === "outdated" ? " clbs-ver-out" : "") + (r.state === "absent" ? " clbs-ver-none" : "")
+            }, r.state === "absent" ? (zh ? "未安装" : "not installed") : (r.badge || (r.local || ""))),
+            (!btnLabel) ? react.createElement("span", { style: { marginLeft: "auto" } })
+              : (canInstall
+                ? react.createElement("button", {
+                    type: "button", className: "clbs-btn", style: { marginLeft: "auto", fontSize: "11px", padding: "2px 10px" },
+                    disabled: busy, onClick: function () { doInstall(r.id); }
+                  }, busy ? (zh ? "安装中…" : "installing…") : btnLabel)
+                // manual（如 agy 随桌面版分发）：给说明，不给假按钮
+                : react.createElement("span", { style: { marginLeft: "auto", fontSize: "11px", color: "var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))" }, title: r.note || "" },
+                    zh ? "需手动安装" : "manual install")),
+            r.install && r.install.manual ? null : null);
+        }),
+        rows.length === 0 && s.phase !== "loading"
+          ? react.createElement("div", { className: "clbs-note" }, zh ? "没有可探测的 CLI。" : "No CLIs to probe.")
+          : null);
+    }
+
     // ── 调度卡（0.2.0）：勾选启用哪些 CLI + 上下移排定调用优先级（顺序=优先级）──
     // ord 数组 = 全量 id 的展示/排序顺序；enabled = 启用的 id 集合。未启用者沉到列表
     // 底部但仍可 ↑↓（改的是 priority，不代表顺序变了就自动启用）。优先级只对启用项有意义，
@@ -636,12 +728,8 @@ window.__ModuleLoader__.load({
         (!props.on) ? react.createElement("div", { className: "clbs-note", style: { marginTop: "8px" } },
             props.zh ? "此 CLI 已在「调度」卡停用：三形态不会注册它的工具/政策段。下方偏好仍会保存并在重新启用后生效。"
                    : "Disabled in the dispatch card: no tools/policy will register. Preferences below are still saved.") : null,
-        // 一键安装：只有 provider 声明了 install 才渲染（ZCode/Trae 无 CLI，不给按钮）。
-        // 判断依据是 view.install（后端从描述符带下来），不在前端硬编码哪些家可装。
-        (view.install) ? react.createElement("div", { className: "clbs-install-wrap" },
-          react.createElement("div", { className: "clbs-install-h" }, "安装"),
-          react.createElement(InstallButton, { providerId: meta.id, label: props.zh ? "一键安装 " + (view.install.bin || meta.label) : "Install " + (view.install.bin || meta.label) }),
-          view.install.note ? react.createElement("div", { className: "clbs-install-note" }, view.install.note) : null) : null,
+        // 安装/升级按钮统一放在「总设置」页的版本总览卡里（用户明确要求）。
+        // 各家卡片这里不再重复渲染按钮 —— 两处按钮会让「以哪个为准」变得模糊。
         (view.diagnosis) ? react.createElement("div", { className: "clbs-diag" },
           react.createElement("div", { className: "clbs-diag-h" }, "诊断"),
           react.createElement("div", { style: { padding: "7px 10px", fontSize: "12px" } }, view.diagnosis)) : null);
@@ -883,7 +971,11 @@ window.__ModuleLoader__.load({
             tabs),
           react.createElement("div", { className: "clbv-main" },
             tab === "global"
-              ? react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) })
+              ? react.createElement("div", null,
+                  // 版本与安装放总设置页最上方：用户明确要求这些按钮在总设置页，
+                  // 而不是分散在各家卡片里（那样要先点开每一家才知道装没装、有没有新版）。
+                  react.createElement(VersionsBar, null),
+                  react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) }))
               : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
             activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
         react.createElement("div", { className: "clbs-actions" },
