@@ -9,6 +9,40 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.4.0] - 2026-12-14
+
+### Changed（破坏性：移除 WorkBuddy 两个后端面）
+- **后端从 4 个收敛为 2 个**：`codebuddy`（国内版）+ `codebuddy-intl`（国际版）。
+  移除 `codebuddy-en`（WorkBuddy 国际版）与 `workbuddy`（WorkBuddy 国内版），
+  连同它们的别名（`workbuddy-en` / `workbuddy-ai`）、`codebuddyEnToken` 设置字段、
+  凭据链、preflight 早退分支、Program Files 可执行文件候选、以及各自的自制模型目录。
+
+**移除原因（两条，都是实测事实）**：
+1. 用户侧：codebuddy 与 workbuddy **共用额度**，保留两个面没有收益，只增加选择成本。
+2. 技术侧：`codebuddy-en` 在本机**长期无法认证** —— 它的登录 token 由 WorkBuddyAI
+   桌面应用的保护密钥封装，headless CLI 读不到，拉模型直接返回
+   `401 Authentication required. Please use /login command to sign in`。
+   这不是偶发故障，是架构性不可用。
+
+### Fixed（CB 模型拉不出来）
+根因：`preferredBackend` 被设成了 `codebuddy-en`，而该面凭据不可用 → 401。
+两个 npm 面（国内/国际）实测都能拉到 **17 个账号模型**（`source=account-live`）。
+现在默认后端为 `codebuddy`，拉取正常。
+
+### 处理细节
+- `REMOVED_BACKENDS` 清单保留：`normalizeBackend('workbuddy')` 返回 **null** 而不是
+  原样透传。透传会让调用方以为它是合法面，一路走到 spawn 才失败；返回 null 则回落
+  到默认后端，行为可预期。
+- `readDshWorkbuddyToken` / `resolveEnToken` 保留导出（兼容外部引用）但恒返回空：
+  `CREDENTIAL_KEYS` 已清空。属于「明确失效」而非「看起来还能用」。
+- secret 生命周期机制（掩码/保留现值/显式清除）**代码保留**，仅把依赖
+  `codebuddyEnToken` 作为样本字段的测试改为 skip 并注明：当前没有 provider 声明
+  secretKeys，等未来有需要时再用它验证。
+
+### 测试
+723 tests / 720 pass / 0 fail / 3 skip。改动波及 6 个测试文件的 72 处引用，
+全部按「移除后的正确行为」重写（而不是删掉断言）。
+
 ## [0.3.2] - 2026-12-14
 
 ### Changed（未勾选的 CLI 不再显示）

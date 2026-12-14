@@ -57,23 +57,16 @@ export function apply(ctx, config) {
     try { ctx.emit('codebuddy/status', { snapshot }) } catch (e) { /* ignore */ }
   }
 
-  // 旧 preset resolveExe verbatim（L265-284）：三个后端各有独立安装包，明确报错
-  // 而不跨面回退（各产品面登录互斥，混用会污染同一会话存储）。
-  //   codebuddy    npm 全局包 @tencent-ai/codebuddy-code：PATH → CODEBUDDY_BIN →
-  //                npm 全局 bin（.cmd shim 走 node+bin，规避 CVE-2024-27980 后
-  //                spawn .cmd/.bat 的 EINVAL）。
-  //   codebuddy-en WorkBuddy AI 国际版自带 CLI：CODEBUDDY_EN_BIN → C:\Program Files\WorkBuddyAI\…
-  //   workbuddy    WorkBuddy 国内版桌面自带 CLI：WORKBUDDY_BIN → C:\Program Files\WorkBuddy\…
+  // resolveExe：CodeBuddy 国内版与国际版共用同一个 npm 包
+  // （@tencent-ai/codebuddy-code），只是产品面不同，所以可执行文件只有一条解析路径：
+  //   PATH → CODEBUDDY_BIN → npm 全局 bin
+  // （.cmd shim 走 node+bin，规避 CVE-2024-27980 后 spawn .cmd/.bat 的 EINVAL）。
+  //
+  // WorkBuddy 两个面已移除：它们的 CLI 在 C:\Program Files\WorkBuddy{,AI}\ 下，
+  // 与 CodeBuddy 共用额度且 token 被桌面封装读不到，不再参与解析。
   async function resolveExe(backend, execSignal) {
+    void backend // 两个面同一可执行文件
     const nodeExe = process.execPath || 'node'
-    if (backend === 'workbuddy') {
-      const wbBin = process.env.WORKBUDDY_BIN || 'C:\\Program Files\\WorkBuddy\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy'
-      return [nodeExe, wbBin]
-    }
-    if (backend === 'codebuddy-en') {
-      const enBin = process.env.CODEBUDDY_EN_BIN || 'C:\\Program Files\\WorkBuddyAI\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy'
-      return [nodeExe, enBin]
-    }
     try {
       const exe = await subprocess.resolveExecutable('codebuddy', undefined, execSignal)
       // npm 安装的 codebuddy 只有 .cmd shim，Node 直接 spawn .cmd/.bat 会 EINVAL

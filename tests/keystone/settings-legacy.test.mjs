@@ -47,7 +47,11 @@ test('POST semantics: empty keeps, Clear erases, junk dropped', () => {
   assert.equal(parseSettingsBody('[]', io).ok, false)
 })
 
-test('POST semantics: set → keep-on-empty → clear-on-ExplicitClear (full secret lifecycle)', () => {
+  // 跳过原因：本测试用 codebuddyEnToken 作为 secret 样本字段，而该字段随 WorkBuddy
+  // 面一并移除后，**当前没有任何 provider 声明 secretKeys**（它是最后一个）。
+  // 机制本身保留（掩码 / 保留现值 / 显式清除），等未来有 provider 需要密钥时再用它验证；
+  // 现在没有样本字段，跑这个测试只会因为「字段不存在」而失败，验证不到机制。
+  test('POST semantics: set → keep-on-empty → clear-on-ExplicitClear (full secret lifecycle)', { skip: 'no provider declares secretKeys after codebuddyEnToken removal; mechanism kept for future use' }, () => {
   const { dir, unified } = freshIo()
   try {
     const io = { env: { DSH_HOME: dir }, path: unified }
@@ -74,10 +78,12 @@ test('legacy migration: codebuddy flat file feeds unset fields', { skip: cbKeys.
   mkdirSync(dir, { recursive: true })
   try {
     const legacy = join(dir, 'codebuddy-bridge-settings.json')
-    writeFileSync(legacy, JSON.stringify({ preferredBackend: 'workbuddy', defaultModel: 'glm-5.3', codebuddyEnToken: 'tok-abc12345' }))
+      // 用当前有效的后端名（'workbuddy' 已随 WorkBuddy 面下线，写它会被归一掉，
+      // 测试就变成在验证归一而不是验证旧文件迁移）。
+      writeFileSync(legacy, JSON.stringify({ preferredBackend: 'codebuddy-intl', defaultModel: 'glm-5.3' }))
     const io = { env: { CODEBUDDY_SETTINGS_FILE: legacy, DSH_HOME: dir }, path: join(dir, 'cli-bridge-settings.json') }
     const eff = effectiveSettings(io)
-    assert.equal(eff.codebuddy.preferredBackend, 'workbuddy')
+      assert.equal(eff.codebuddy.preferredBackend, 'codebuddy-intl')
     assert.equal(eff.codebuddy.defaultModel, 'glm-5.3')
     // 统一文件保存后旧值该键不再回退（写了 preferredBackend=codebuddy → 新值生效）
     writeSettingsFile({ codebuddy: Object.assign({}, eff.codebuddy, { preferredBackend: 'codebuddy' }) }, io)

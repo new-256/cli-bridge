@@ -64,8 +64,20 @@ test('生成物保留沙箱接线面（harness.registerTool / handle / collector
   assert.ok(out.includes("ctx.get('codebuddyCollector')"), 'legacy codebuddyCollector alias kept (旧仓兼容)')
 })
 
-test('沙箱纪律：EN 面凭据缺失经 preflight abort AUTH_REQUIRED（provider 已内联）', () => {
-  const out = readFileSync(OUT, 'utf8')
-  assert.ok(out.includes('AUTH_REQUIRED'), 'preflight abort status inlined')
-  assert.ok(out.includes('protector key'), 'EN 面指引文案随 provider 进入生成物')
-})
+  test('沙箱纪律：WorkBuddy 面移除后，生成物里不再有它的凭据链与提示文案', () => {
+    // 这是反向断言：确认已下线功能的代码**确实**没有残留在动态沙箱生成物里。
+    // 残留会让人以为那条路径还能用（例如继续去找 protector key），白费排查时间。
+    const out = readFileSync(OUT, 'utf8')
+    assert.ok(!out.includes('protector key'), 'WorkBuddy 面指引文案不应残留在生成物中')
+    // 注意：只看**代码用法**，不看注释。源文件里有一条注释提到 WORKBUDDY_BIN
+    // 是为了说明「它已无意义」，那是有价值的历史记录，不该被判为残留。
+    // 真正的残留是**可执行的取值**（env.X / process.env.X），注释里提到变量名不算。
+    const codeLines = out.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+    const code = codeLines.join('\n')
+    assert.ok(!/binEnvVars:\s*\[[^\]]*WORKBUDDY_BIN/.test(code), 'binEnvVars 不应再含 WORKBUDDY_BIN')
+    assert.ok(!/(?:process\.)?env\.WORKBUDDY_BIN/.test(code), '不应再读取 WORKBUDDY_BIN')
+    assert.ok(!/(?:process\.)?env\.CODEBUDDY_EN_BIN/.test(code), '不应再读取 CODEBUDDY_EN_BIN')
+    // 但 provider 本身必须仍然内联完整（生成物非空且含核心入口）
+    assert.ok(out.length > 10000, 'provider 仍应完整内联进动态沙箱')
+    assert.ok(out.includes('codebuddy'), 'provider id 仍在生成物中')
+  })

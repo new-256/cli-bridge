@@ -23,13 +23,15 @@ test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
   assert.equal(p.defaultBackend, 'codebuddy')
   assert.equal(p.defaultMode, 'auto')
   assert.equal(p.exeName, 'codebuddy')
-  assert.deepEqual(p.binEnvVars, ['CODEBUDDY_BIN', 'CODEBUDDY_EN_BIN', 'WORKBUDDY_BIN'])
+  // WorkBuddy 面已移除：只剩 CodeBuddy 的 CODEBUDDY_BIN。
+  assert.deepEqual(p.binEnvVars, ['CODEBUDDY_BIN'])
   assert.equal(p.unavailableStatus, 'CODEBUDDY_UNAVAILABLE')
   // 版本跟随本包（契约 §4）：不钉字面量（每次发布都要改测试 = 重复真相源），
   // 只锁「非空且是合法 semver」。
   assert.match(p.mcp.version, /^\d+\.\d+\.\d+/, 'mcp.version must be a semver following the package version')
   assert.deepEqual(p.extraTools, [])
-  for (const f of ['backends', 'normalizeBackend', 'resolveBackend', 'buildArgv', 'parseJson', 'buildResult', 'foldStreamEvent', 'isLimited', 'isTransientCliError', 'failureHint', 'preflight', 'runToolLogic', 'continueToolLogic', 'statusToolLogic', 'attach', 'hostOptions']) {
+    // preflight 已随 WorkBuddy 面移除（它只为 codebuddy-en 的无凭据早退而存在）。
+    for (const f of ['backends', 'normalizeBackend', 'resolveBackend', 'buildArgv', 'parseJson', 'buildResult', 'foldStreamEvent', 'isLimited', 'isTransientCliError', 'failureHint', 'runToolLogic', 'continueToolLogic', 'statusToolLogic', 'attach', 'hostOptions']) {
     assert.equal(typeof p[f], 'function', f + ' must be a function')
   }
   assert.equal(p.tools.run.name, 'codebuddy_run')
@@ -39,21 +41,25 @@ test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
     assert.equal(p.tools[k].inputSchema.type, 'object')
     assert.ok(p.tools[k].description.length > 40, k + ' description present')
   }
-  assert.deepEqual(p.settings.keys, ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride', 'backupModels'])
-  assert.deepEqual(p.settings.secretKeys, ['codebuddyEnToken'])
+  // WorkBuddy 面移除后不再需要任何 secret 字段（凭据来自 CLI 自身登录态）。
+  assert.deepEqual(p.settings.keys, ['preferredBackend', 'defaultModel', 'endpointOverride', 'backupModels'])
+  assert.deepEqual(p.settings.secretKeys, [])
 })
 
 // ── backend 别名归一表（旧 core v1.3.3 verbatim，测试钉住）────────────────────
 test('backends() 与 normalizeBackend 全枚举', () => {
   const p = mk()
-  assert.deepEqual(p.backends(), ['codebuddy', 'codebuddy-intl', 'codebuddy-en', 'workbuddy'])
-  assert.equal(p.normalizeBackend('workbuddy-en'), 'codebuddy-en')
-  assert.equal(p.normalizeBackend('workbuddy-ai'), 'codebuddy-en')
+  // 只保留 CodeBuddy 国内 + 国际两个面（WorkBuddy 面与 CodeBuddy 共用额度，已移除）。
+  assert.deepEqual(p.backends(), ['codebuddy', 'codebuddy-intl'])
+  assert.equal(p.normalizeBackend('codebuddy-ioa'), 'codebuddy-intl')
+  assert.equal(p.normalizeBackend('codebuddy-international'), 'codebuddy-intl')
   assert.equal(p.normalizeBackend('codebuddy-ioa'), 'codebuddy-intl')
   assert.equal(p.normalizeBackend('codebuddy-international'), 'codebuddy-intl')
   assert.equal(p.normalizeBackend('codebuddy-oversea'), 'codebuddy-intl')
   assert.equal(p.normalizeBackend(' CODEBUDDY-INTL '), 'codebuddy-intl')
-  assert.equal(p.normalizeBackend('workbuddy'), 'workbuddy')
+  // 已移除的面归一到默认后端，而不是原样透传一个不存在的面。
+  assert.equal(p.normalizeBackend('workbuddy'), null)
+  assert.equal(p.normalizeBackend('codebuddy-en'), null)
   // 非后端名原样透传（旧语义：normalizeBackend 不吞未知值）
   assert.equal(p.normalizeBackend('bogus'), 'bogus')
   assert.equal(p.normalizeBackend(''), '')
@@ -63,12 +69,15 @@ test('backends() 与 normalizeBackend 全枚举', () => {
 
 test('resolveBackend：arg > 会话归属 > 偏好 > 默认（旧优先级 verbatim）', () => {
   const p = mk()
-  assert.equal(p.resolveBackend({ backend: 'workbuddy-ai' }, { backend: 'codebuddy' }, 'workbuddy'), 'codebuddy-en')
-  assert.equal(p.resolveBackend({}, { backend: 'codebuddy-ioa' }, 'workbuddy'), 'codebuddy-intl')
-  assert.equal(p.resolveBackend({}, null, 'workbuddy'), 'workbuddy')
+  // WorkBuddy 面已移除：显式传入已下线的面不再解析成 codebuddy-en，
+  // 而是当作无效值跳过，回落到偏好后端。这样调用方拿到的一定是可用面。
+  assert.equal(p.resolveBackend({ backend: 'workbuddy-ai' }, { backend: 'codebuddy' }, 'codebuddy'), 'codebuddy')
+  assert.equal(p.resolveBackend({ backend: 'workbuddy' }, null, 'codebuddy-intl'), 'codebuddy-intl')
+  assert.equal(p.resolveBackend({}, { backend: 'codebuddy-ioa' }, 'codebuddy'), 'codebuddy-intl')
+  assert.equal(p.resolveBackend({}, null, 'codebuddy'), 'codebuddy')
   assert.equal(p.resolveBackend({}, null, 'bogus'), 'codebuddy')
   assert.equal(p.resolveBackend({}, null, null), 'codebuddy')
-  assert.equal(p.resolveBackend({ backend: 'bogus' }, null, 'workbuddy'), 'workbuddy')
+  assert.equal(p.resolveBackend({ backend: 'bogus' }, null, 'codebuddy'), 'codebuddy')
 })
 
 // ── buildArgv 矩阵（旧 core L1402-1420 verbatim）──────────────────────────────
@@ -159,12 +168,12 @@ test('buildResult SUCCESS 全字段（tokens=in+out，modelUsage 键 join，dura
 
 test('buildResult 非零退出/失败 subtype/error 字段并入 stderr', () => {
   const parsed = JSON.parse(RESULT_OK.replace('"subtype":"success","is_error":false', '"subtype":"error_during_execution","is_error":true').replace(',"result":"done"', ',"result":"","error":"boom"'))
-  const r = mk().buildResult(parsed, { exitCode: 1 }, 'plan', 'tail', '', 'workbuddy')
+  const r = mk().buildResult(parsed, { exitCode: 1 }, 'plan', 'tail', '', 'codebuddy-intl')
   assert.equal(r.ok, false)
   assert.equal(r.status, 'ERROR_DURING_EXECUTION')
   assert.match(r.stderr, /boom/)
   assert.match(r.stderr, /tail/)
-  assert.equal(r.backend, 'workbuddy')
+  assert.equal(r.backend, 'codebuddy-intl')
 })
 
 test('buildResult PARSE_ERROR：null parsed + rawStdout 尾部', () => {
@@ -216,33 +225,30 @@ test('failureHint 四分支 verbatim（AUTH_REQUIRED/瞬时×2/PARSE_ERROR/401�
   assert.match(p.failureHint({ ok: false, status: 'X', stderr: '401 authentication failed' }), /认证失败（401）.*不是限流，重试与回退都无效/)
 })
 
-// ── EN 面 preflight（确定性早退，不白跑 spawn）───────────────────────────────
-test('preflight：非 EN 放行；EN 无凭据 abort=AUTH_REQUIRED（含 protector key 指引）', () => {
-  // 隔离：auth 目录指到不存在的路径，绝不读真机 %LOCALAPPDATA%（Lead 坑 1 同款纪律）。
+// ── WorkBuddy 面移除后的行为 ─────────────────────────────────────────────────
+test('preflight 已随 WorkBuddy 面移除：两个 CodeBuddy 面一律放行', () => {
+  // WorkBuddy 面（codebuddy-en / workbuddy）与 CodeBuddy 共用额度，且桌面封装的
+  // token 在 headless CLI 里读不到（实测 401）。移除后没有任何「可提前判定的
+  // 确定性凭据失败」，所以 preflight 不再需要存在。
   const p = mk({ LOCALAPPDATA: process.cwd() + '\\no-such-auth-' + process.pid })
-  assert.equal(p.preflight({ args: {}, backend: 'codebuddy', o: {} }), null)
-  const abort = p.preflight({ args: { mode: 'auto' }, backend: 'codebuddy-en', o: { getSettings: () => ({ codebuddyEnToken: '' }) } })
-  assert.ok(abort && abort.abort)
-  assert.equal(abort.abort.ok, false)
-  assert.equal(abort.abort.status, 'AUTH_REQUIRED')
-  assert.equal(abort.abort.backend, 'codebuddy-en')
-  assert.match(abort.abort.stderr, /protector key/)
-  assert.match(abort.abort.stderr, /也可直接用 backend="workbuddy"/)
+  assert.equal(p.preflight, undefined, 'preflight 钩子应已移除')
+  // 剩下的两个面都能正常构造 buildArgv（不因凭据被拦）
+  for (const be of ['codebuddy', 'codebuddy-intl']) {
+    assert.doesNotThrow(() => p.buildArgv(['codebuddy'], { prompt: 'x' }, { backend: be }))
+  }
 })
 
-test('resolveEnToken 三通道优先级：setting > CODEBUDDY_AUTH_TOKEN > DSH 凭据库', () => {
+test('已移除的 WorkBuddy 凭据通道不再生效', () => {
+  // 保留这两个导出仅为兼容外部引用；CREDENTIAL_KEYS 已清空，所以它们恒返回空。
+  // 这是「明确失效」而不是「看起来还能用」——后者会让人误以为填 token 有用。
   const home = freshTmp('cbtest-store-')
-  // 假 token 串（测试自造，非真实凭据 —— gate-9 卫生注记）；单类字符故意不过
-  // 三分类判定，杜绝任何形态被误认成真凭据。
   writeFileSync(join(home, '.credentials.yaml'), 'WORKBUDDY_TOKEN: ' + 'a'.repeat(42) + '\nOTHER_KEY: short\n', 'utf8')
   const storeOnly = mk({ CODEBUDDY_CREDENTIALS_DIR: home })
-  assert.deepEqual(storeOnly.resolveEnToken(''), { token: 'a'.repeat(42), source: 'dsh-store' })
-  const withEnvTok = mk({ CODEBUDDY_CREDENTIALS_DIR: home, CODEBUDDY_AUTH_TOKEN: 'env-token-1' })
-  assert.equal(withEnvTok.resolveEnToken('').source, 'env')
-  assert.deepEqual(withEnvTok.resolveEnToken('  setting-tok  '), { token: 'setting-tok', source: 'setting' })
-  // 占位/短值被拒（≥40 且非 $ 引用）
-  const decoy = mk({ CODEBUDDY_CREDENTIALS_DIR: freshTmp('cbtest-empty-') })
-  assert.equal(decoy.readDshWorkbuddyToken(), null)
+  assert.equal(storeOnly.readDshWorkbuddyToken(), null,
+    'CREDENTIAL_KEYS 清空后不得再读 WorkBuddy token')
+  assert.deepEqual(storeOnly.resolveEnToken(''), { token: null, source: null })
+  // 即便显式传 setting token 也不再被任何后端消费（保留函数语义，但无调用方）
+  assert.deepEqual(storeOnly.resolveEnToken('  setting-tok  '), { token: 'setting-tok', source: 'setting' })
 })
 
 // ── endpointEnv / mismatch（旧 verbatim 三规则/三分支）────────────────────────
@@ -250,20 +256,18 @@ test('endpointEnv：跨域注入 BASE_URL；EN 注入 AUTH_TOKEN；同域 null',
   const p = mk()
   assert.deepEqual(p.endpointEnv('codebuddy', null, 'www.codebuddy.cn', null), { CODEBUDDY_BASE_URL: 'https://www.codebuddy.cn/v2' })
   assert.equal(p.endpointEnv('codebuddy', null, 'www.codebuddy.ai', null), null)
-  // 'tok'/'ignored' 均为测试自造串，非真实凭据（gate-9 卫生注记，Lead 建议）。
-  assert.deepEqual(p.endpointEnv('codebuddy-en', null, 'www.workbuddy.ai', 'tok'), { CODEBUDDY_AUTH_TOKEN: 'tok' })
-  assert.deepEqual(p.endpointEnv('codebuddy-en', null, 'copilot.tencent.com', 'tok'), { CODEBUDDY_BASE_URL: 'https://copilot.tencent.com/v2', CODEBUDDY_AUTH_TOKEN: 'tok' })
-  // workbuddy 面被非 copilot 登录域调用时同样注入对齐（与 EN 面同规则，token 仅 EN 注入）。
-  assert.deepEqual(p.endpointEnv('workbuddy', null, 'www.codebuddy.ai', 'ignored'), { CODEBUDDY_BASE_URL: 'https://www.codebuddy.ai/v2' }, '非 EN 不注入 CODEBUDDY_AUTH_TOKEN')
-  assert.equal(p.endpointEnv('workbuddy', null, 'copilot.tencent.com', 'ignored'), null)
+  // WorkBuddy 面移除后，endpointEnv 不再有「注入 AUTH_TOKEN」的分支：
+  // 两个 CodeBuddy 面都靠 CLI 自身登录态，只需要按登录域对齐 BASE_URL。
+  // 传任何 token 都不应再产生 CODEBUDDY_AUTH_TOKEN。
+  const withTok = p.endpointEnv('codebuddy', null, 'www.codebuddy.cn', 'should-be-ignored')
+  assert.deepEqual(withTok, { CODEBUDDY_BASE_URL: 'https://www.codebuddy.cn/v2' },
+    'token 不再被注入：凭据来自 CLI 登录态')
+  assert.equal(p.endpointEnv('codebuddy', null, 'www.codebuddy.ai', 'ignored'), null, '同域无需注入')
 })
 
-test('endpointMismatchHint 三分支 verbatim', () => {
+test('endpointMismatchHint：只剩国际面提示与登录域不一致两条', () => {
   const p = mk()
-  const en = p.endpointMismatchHint('codebuddy-en', null, false)
-  assert.match(en, /没有可用凭据.*protector key/s)
-  assert.ok(en.endsWith('也可直接用 backend="workbuddy"（国内版桌面 CLI，免配置）。'))
-  assert.equal(p.endpointMismatchHint('codebuddy-en', null, true), null)
+  // 已移除面不再有专属提示（它们不该再被请求到）。
   assert.match(p.endpointMismatchHint('codebuddy-intl', null, true), /only available for authorized users/)
   const mm = p.endpointMismatchHint('codebuddy', 'www.codebuddy.cn', false)
   assert.equal(mm, 'codebuddy 的登录域是 www.codebuddy.cn，与产品端点 https://www.codebuddy.ai/v2 不一致；桥接层已自动注入 CODEBUDDY_BASE_URL=https://www.codebuddy.cn/v2。若仍 401，请重新登录对应客户端。')
@@ -274,11 +278,12 @@ test('endpointMismatchHint 三分支 verbatim', () => {
 test('settings.normalize：bogus→默认、别名清洗、trim、secret 保留、updatedAt 透传', () => {
   const p = mk()
   const d = p.settings.defaults()
-  assert.deepEqual(d, { preferredBackend: 'codebuddy', defaultModel: '', codebuddyEnToken: '', endpointOverride: '', backupModels: '' })
-  const s = p.settings.normalize({ preferredBackend: 'codebuddy-ioa', defaultModel: ' hy3 ', codebuddyEnToken: '  tok  ', endpointOverride: '', bogus: 1, updatedAt: 123 })
+  assert.deepEqual(d, { preferredBackend: 'codebuddy', defaultModel: '', endpointOverride: '', backupModels: '' })
+  const s = p.settings.normalize({ preferredBackend: 'codebuddy-ioa', defaultModel: ' hy3 ', endpointOverride: '', bogus: 1, updatedAt: 123 })
   assert.equal(s.preferredBackend, 'codebuddy-intl')
   assert.equal(s.defaultModel, 'hy3')
-  assert.equal(s.codebuddyEnToken, 'tok')
+  // 已移除的 secret 字段不再进入归一结果（留着会让人以为它还有用）
+  assert.equal(s.codebuddyEnToken, undefined)
   assert.equal(s.endpointOverride, '')
   assert.equal(s.bogus, undefined)
   assert.equal(s.updatedAt, 123)
@@ -294,7 +299,7 @@ test('settings.meta：4 字段形态 + defaultModel 带「拉取可用模型」�
   })
   const m = p.settings.meta()
   assert.equal(m.titleSuffix, 'CodeBuddy')
-  assert.deepEqual(m.fields.map((f) => f.key), ['preferredBackend', 'defaultModel', 'backupModels', 'codebuddyEnToken', 'endpointOverride'])
+  assert.deepEqual(m.fields.map((f) => f.key), ['preferredBackend', 'defaultModel', 'backupModels', 'endpointOverride'])
   const dm = m.fields[1]
   assert.equal(dm.type, 'select')
   assert.equal(dm.allowCustom, true)
@@ -350,14 +355,15 @@ test('settings.refreshModels：拿不到清单 → ok:false + 可操作错误（
   assert.match(r.error, /登录|token|端点|CLI|获取/i)
 })
 
-test('settings.diagnose：默认后端 + EN 恒附一行；token 缺失指引进输出', () => {
-  const p = mk({ LOCALAPPDATA: process.cwd() + '\\definitely-not-a-real-auth-dir-' + process.pid })
-  const txt = p.settings.diagnose({ preferredBackend: 'workbuddy', codebuddyEnToken: '' })
-  assert.match(txt, /^workbuddy: https:\/\/copilot\.tencent\.com\/v2/)
-  assert.match(txt, /codebuddy-en:.*protector key|codebuddy-en.*缺失/s)
-  const withTok = p.settings.diagnose({ preferredBackend: 'codebuddy', codebuddyEnToken: 'abc' })
-  assert.match(withTok, /来自设置面板/)
-})
+  test('settings.diagnose：只报当前默认后端一行（无 EN 面附加行）', () => {
+    const p = mk({ LOCALAPPDATA: process.cwd() + '\\definitely-not-a-real-auth-dir-' + process.pid })
+    // WorkBuddy 面移除后，diagnose 不再恒附 codebuddy-en 那一行 —— 只报当前生效的面。
+    const txt = p.settings.diagnose({ preferredBackend: 'codebuddy-intl' })
+    assert.match(txt, /^codebuddy-intl: https:\/\/www\.codebuddy\.ai\/v2/)
+    assert.ok(!/codebuddy-en/.test(txt), '不得再出现已移除面的诊断行')
+    // 两个面的凭据都由 CLI 登录态驱动，诊断里应说明「无需填写」而不是索要 token。
+    assert.match(txt, /无需填写/)
+  })
 
 // ── 模型目录（简化版：无促销角标，Lead 定案）─────────────────────────────────
 test('目录纯函数：normalizeProductConfig/extractModelIds/credits 解析 verbatim', () => {
@@ -432,7 +438,8 @@ test('tools schema：required/enum/无多余键（契约 §8 红线快照）', (
   const p = mk()
   assert.deepEqual(p.tools.run.inputSchema.required, ['prompt'])
   assert.equal(p.tools.run.inputSchema.additionalProperties, false)
-  assert.deepEqual(p.tools.run.inputSchema.properties.backend.enum, ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international', 'codebuddy-en', 'workbuddy-en', 'workbuddy-ai', 'workbuddy'])
+  // WorkBuddy 面已移除：enum 只剩 CodeBuddy 国内 + 国际及其别名。
+  assert.deepEqual(p.tools.run.inputSchema.properties.backend.enum, ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international'])
   assert.deepEqual(p.tools.run.inputSchema.properties.mode.enum, ['auto', 'plan', 'accept-edits'])
   assert.deepEqual(p.tools.continue.inputSchema.properties.mode.enum, ['auto', 'plan', 'accept-edits'])
   assert.ok('background' in p.tools.run.inputSchema.properties && 'background' in p.tools.continue.inputSchema.properties)

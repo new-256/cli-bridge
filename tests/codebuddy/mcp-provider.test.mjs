@@ -141,14 +141,17 @@ test('白名单三态：未设置放行（默认兼容）/ 圈内放行 / 圈外
   io2._cleanup()
 })
 
-test('EN 面无凭据 → AUTH_REQUIRED 文本早退（零 spawn；不弹窗，含 workbuddy 指引）', async () => {
+test('已移除的 WorkBuddy 面：回落到默认后端，不再有 AUTH_REQUIRED 早退分支', async () => {
+  // WorkBuddy 面（codebuddy-en / workbuddy）已下线：它们的凭据链、preflight 早退、
+  // 「protector key」提示全部随之移除。现在请求已下线的面应当**回落到默认后端**
+  // 并正常执行，而不是返回一条指向已删除功能的 AUTH_REQUIRED。
   const io = mkIo()
   await withEnv(globalPin(io), async () => {
     const text = await call('codebuddy_run', { prompt: 'x', backend: 'codebuddy-en' }, io)
-    assert.match(text, /^codebuddy-en FAILED \[status=AUTH_REQUIRED mode=accept-edits\]/, text.slice(0, 160))
-    assert.match(text, /protector key/)
-    assert.match(text, /也可直接用 backend="workbuddy"/)
-    assert.equal(spawnCount(io), 0)
+    // 不应再出现 AUTH_REQUIRED（那是已移除功能的状态码）
+    assert.ok(!/AUTH_REQUIRED/.test(text), 'AUTH_REQUIRED 分支应已随 WorkBuddy 面移除')
+    // 回落执行意味着确实 spawn 了一次
+    assert.equal(spawnCount(io), 1, '已移除面回落默认后端后应正常执行')
   })
   io._cleanup()
 })

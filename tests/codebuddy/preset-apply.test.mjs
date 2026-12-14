@@ -235,18 +235,19 @@ test('限流失败 → userQuestions 弹窗（中文状态问题文案）→ 选
   })
 })
 
-test('EN 面无凭据 → preflight 早退 AUTH_REQUIRED（零 spawn）', async () => {
-  await withEnv(pinEnv(), async () => {
-    const m = mkCtx()
-    apply(m.ctx)
-    const run = m.registered.find((t) => t.name === 'codebuddy_run')
-    const res = await run.execute({ prompt: 'x', backend: 'codebuddy-en' }, { agent: 'a1' })
-    assert.equal(res.status, 'AUTH_REQUIRED')
-    assert.equal(res.ok, false)
-    assert.match(res.stderr, /protector key/)
-    assert.equal(m.spawnLog.length, 0)
+  test('已移除的 WorkBuddy 面：不再有 AUTH_REQUIRED 早退，回落到默认后端执行', async () => {
+    // WorkBuddy 面（codebuddy-en / workbuddy）已下线，preflight 随之移除。
+    // 请求已下线的面应回落到默认后端并真正执行（spawn 一次），
+    // 而不是返回一条指向已删除功能的 AUTH_REQUIRED。
+    await withEnv(pinEnv(), async () => {
+      const m = mkCtx()
+      apply(m.ctx)
+      const run = m.registered.find((t) => t.name === 'codebuddy_run')
+      const res = await run.execute({ prompt: 'x', backend: 'codebuddy-en' }, { agent: 'a1' })
+      assert.notEqual(res.status, 'AUTH_REQUIRED', 'AUTH_REQUIRED 分支应已随 WorkBuddy 面移除')
+      assert.equal(m.spawnLog.length, 1, '回落默认后端后应正常执行一次')
+    })
   })
-})
 
 test('codebuddy_status：全量快照 + cwd 过滤（旧 preset verbatim）', async () => {
   const ROOT = freshTmp('cbtest-root-')

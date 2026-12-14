@@ -35,38 +35,50 @@ export const POLICY_TEXT = [
 export const CODEBUDDY_LIMIT_RE = /rate.?limit|ratelimit|\b429\b|too many|quota|insufficient|credit|balance|exhausted|exceed|\bnetwork\b|offline|ENETUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|\btimeouts?\b|timed out|unavailable|\b50[023]\b|\b40[13]\b|unauthorized|invalid api|api key|proxy|socket|tls|ssl|\bdns\b|网络|超时|限流|流量|受限|配额|金额|余额|额度|认证|连接|断开/i
 
 // ── 后端注册表（旧 core verbatim：端点按登录域自动对齐）───────────────────────
-export const BACKENDS = ['codebuddy', 'codebuddy-intl', 'codebuddy-en', 'workbuddy']
+//
+// 只保留 CodeBuddy 的两个面：国内版与国际版。
+//
+// 移除 WorkBuddy 两个面（codebuddy-en / workbuddy）的原因：
+//   1. 用户明确要求：codebuddy 与 workbuddy 共用额度，只保留 codebuddy 国内 + 国际。
+//   2. 实测 codebuddy-en 在本机**无法认证**：它的登录 token 由 WorkBuddyAI 桌面应用
+//      的保护密钥封装，命令行进程读不到，拉模型直接 401
+//      （"Please use /login command to sign in"），是长期不可用状态而非偶发故障。
+//   3. 两个 npm 面（codebuddy / codebuddy-intl）实测都能拉到 17 个账号模型
+//      （source=account-live），功能上没有缺口。
+export const BACKENDS = ['codebuddy', 'codebuddy-intl']
 
 export const BACKEND_ENDPOINTS = {
   'codebuddy': 'https://www.codebuddy.ai/v2',
-  'codebuddy-intl': 'https://www.codebuddy.ai/v2',
-  'codebuddy-en': 'https://www.workbuddy.ai/v2',
-  'workbuddy': 'https://copilot.tencent.com/v2'
+  'codebuddy-intl': 'https://www.codebuddy.ai/v2'
 }
 
 export const AUTH_DOMAIN_ENDPOINTS = {
   'www.codebuddy.cn': 'https://www.codebuddy.cn/v2',
-  'www.codebuddy.ai': 'https://www.codebuddy.ai/v2',
-  'www.workbuddy.ai': 'https://www.workbuddy.ai/v2',
-  'copilot.tencent.com': 'https://copilot.tencent.com/v2'
+  'www.codebuddy.ai': 'https://www.codebuddy.ai/v2'
 }
 
 export const BACKEND_LABELS = {
   'codebuddy': 'CodeBuddy 国内版（npm CLI）',
-  'codebuddy-intl': 'CodeBuddy 国际版（npm CLI · 国际面）',
-  'codebuddy-en': 'WorkBuddy 国际版（WorkBuddyAI 桌面 CLI）',
-  'workbuddy': 'WorkBuddy 国内版（桌面 CLI）'
+  'codebuddy-intl': 'CodeBuddy 国际版（npm CLI · 国际面）'
 }
 
 export const BACKEND_ALIASES = {
-  'workbuddy-en': 'codebuddy-en',
-  'workbuddy-ai': 'codebuddy-en',
   'codebuddy-ioa': 'codebuddy-intl',
   'codebuddy-international': 'codebuddy-intl',
   'codebuddy-oversea': 'codebuddy-intl'
 }
 
+/**
+ * 已移除的后端面。
+ *
+ * 保留这份清单（而不是直接删掉相关字符串）是为了让 `normalizeBackend` 能**明确**
+ * 识别出「这是曾经存在但已下线的面」，返回 null 让调用方回落到默认后端。
+ * 否则 'workbuddy' 会被当作未知字符串原样透传，一路走到 spawn 才失败，
+ * 用户看到的是「CLI 找不到」而不是「这个后端已下线」。
+ */
+export const REMOVED_BACKENDS = ['codebuddy-en', 'workbuddy', 'workbuddy-en', 'workbuddy-ai']
+
 export const DEFAULT_BACKEND = 'codebuddy'
 
-export const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride', 'backupModels']
-
+// WorkBuddy 面已移除：codebuddyEnToken 不再属于本 provider 的设置面。
+export const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'endpointOverride', 'backupModels']

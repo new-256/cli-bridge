@@ -68,16 +68,13 @@ return {
       return def
     })()
 
-    // exe：旧动态三面候选 verbatim（nodeExe 仅在有 process 时有真值，否则退回
-    // 字符串 'node' —— 旧 dynamic 同款守卫）。
+    // exe：CodeBuddy 国内版与国际版共用同一个 npm 包，只有一条解析路径。
+    // （nodeExe 仅在有 process 时有真值，否则退回字符串 'node' —— 旧 dynamic 同款守卫。）
+    // WorkBuddy 两个面已移除：它们与 CodeBuddy 共用额度，且桌面封装的 token 在
+    // headless CLI 里读不到（实测 401），不再有各自的 Program Files 候选。
     async function resolveExe(backend, signal) {
       const nodeExe = (typeof process !== 'undefined' && process.execPath) || 'node'
-      if (backend === 'workbuddy') {
-        return [nodeExe, env.WORKBUDDY_BIN || 'C:\\Program Files\\WorkBuddy\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy']
-      }
-      if (backend === 'codebuddy-en') {
-        return [nodeExe, env.CODEBUDDY_EN_BIN || 'C:\\Program Files\\WorkBuddyAI\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy']
-      }
+      void backend // 两个面同一可执行文件
       try {
         const exe = await subprocess.resolveExecutable('codebuddy', undefined, signal)
         if (!/\.(cmd|bat)$/i.test(exe)) return exe

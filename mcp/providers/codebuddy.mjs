@@ -77,14 +77,8 @@ function readSettings(io) {
 function commandFor(backend, io) {
   const env = io.env || {}
   const nodeExe = process.execPath || 'node'
-  if (backend === 'workbuddy') {
-    const wbBin = env.WORKBUDDY_BIN || 'C:\\Program Files\\WorkBuddy\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy'
-    return [nodeExe, wbBin]
-  }
-  if (backend === 'codebuddy-en') {
-    const enBin = env.CODEBUDDY_EN_BIN || 'C:\\Program Files\\WorkBuddyAI\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy'
-    return [nodeExe, enBin]
-  }
+  // WorkBuddy 两个面已移除：CodeBuddy 国内/国际共用同一 npm 包，一条解析路径。
+  void backend
   const envBin = env.CODEBUDDY_BIN
   if (envBin && existsSync(envBin)) return [nodeExe, envBin]
   const npmBin = (env.APPDATA || 'C:\\Users\\lcl\\AppData\\Roaming') + '\\npm\\node_modules\\@tencent-ai\\codebuddy-code\\bin\\codebuddy'
@@ -94,12 +88,8 @@ function commandFor(backend, io) {
 
 // 后端不可用时的明确错误信息（旧 backendUnavailable L129-137 verbatim）。
 function backendUnavailable(backend, prefix) {
-  if (backend === 'workbuddy' && !existsSync(prefix[1] || '')) {
-    return 'WorkBuddy CLI not found at "' + (prefix[1] || '') + '" — install the WorkBuddy desktop app (the CLI ships with it at <install>\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy) or set WORKBUDDY_BIN.'
-  }
-  if (backend === 'codebuddy-en' && !existsSync(prefix[1] || '')) {
-    return 'WorkBuddy AI (international) CLI not found at "' + (prefix[1] || '') + '" — install the WorkBuddy AI desktop app (the CLI ships with it at <install>\\resources\\app.asar.unpacked\\cli\\bin\\codebuddy) or set CODEBUDDY_EN_BIN.'
-  }
+  void backend
+  void prefix
   return null
 }
 
@@ -136,26 +126,18 @@ function runCodebuddy(args, io) {
       || process.cwd()
     const target = engine.resolveTarget(args, cwdFallback)
     const backend = provider.resolveBackend(args, target, settings.preferredBackend)
-    // 端点/凭据：端点按登录域自动对齐（修 npm 面 401）；凭据仅 codebuddy-en 需要
-    // （其 token 被桌面 App 的 protector key 封装，headless 读不到）。
+    // 端点按登录域自动对齐（修 npm 面 401）。WorkBuddy 面移除后没有需要额外 token
+    // 的后端了：CodeBuddy 两个面的凭据来自 CLI 自身登录态。
     const authDomain = provider.readBackendAuthDomain(backend, { env: io.env || {} })
-    const enTok = backend === 'codebuddy-en' ? provider.resolveEnToken(settings.codebuddyEnToken) : { token: null }
-    const authToken = enTok.token
-    if (backend === 'codebuddy-en' && !authToken) {
-      resolve({
-        ok: false, status: 'AUTH_REQUIRED', response: '', sessionId: null, durationSeconds: null,
-        numTurns: null, totalTokens: null, exitCode: null, mode: 'accept-edits', backend: backend,
-        stderr: provider.endpointMismatchHint(backend, authDomain, false)
-      })
-      return
-    }
     const prefix = commandFor(backend, io)
     const built = provider.buildArgv(prefix, args, {
       backend,
       defaultMode: 'accept-edits',
       defaultModel: (args && args.model) ? null : settings.defaultModel,
       settings,
-      env: provider.endpointEnv(backend, settings.endpointOverride, authDomain, authToken)
+        // 第 4 参数是 authToken：WorkBuddy 面移除后没有需要额外 token 的后端，
+        // 传空串即可（endpointEnv 只在旧 codebuddy-en 分支才注入 CODEBUDDY_AUTH_TOKEN）。
+        env: provider.endpointEnv(backend, settings.endpointOverride, authDomain, '')
     })
     const { argv, timeoutSec } = built
     // codebuddy/workbuddy 会话按项目目录（cwd）归档：续接未显式给 cwd 时回落到
@@ -215,7 +197,7 @@ function runCodebuddy(args, io) {
       settled = true
       clearTimeout(timer)
       stream.flush()
-      const msg = backend + ' spawn failed: ' + String(e && e.message || e) + (backend === 'workbuddy' ? ' — the WorkBuddy desktop app must be installed (or set WORKBUDDY_BIN)' : ' — install CodeBuddy Code (npm i -g @tencent-ai/codebuddy-code) or set CODEBUDDY_BIN')
+        const msg = backend + ' spawn failed: ' + String(e && e.message || e) + ' — install CodeBuddy Code (npm i -g @tencent-ai/codebuddy-code) or set CODEBUDDY_BIN'
       engine.end({ ok: false, status: 'CODEBUDDY_UNAVAILABLE', backend: backend, stderr: msg }, cwd)
       resolve({ ok: false, status: 'CODEBUDDY_UNAVAILABLE', response: '', sessionId: null, durationSeconds: null, numTurns: null, totalTokens: null, exitCode: null, mode: built.mode, backend: backend, stderr: msg })
     })
@@ -316,7 +298,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'The full task/instruction for codebuddy. Be complete and self-contained.' },
-        backend: { type: 'string', enum: ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international', 'codebuddy-en', 'workbuddy-en', 'workbuddy-ai', 'workbuddy'], description: 'codebuddy (default) for coding work (domestic CodeBuddy npm CLI); codebuddy-intl = the INTERNATIONAL face of that same npm CLI (product.ioa.json catalogue: claude-sonnet-5 / claude-opus-5 / gemini-3.1-pro / gpt-6-astra / hy3-ioa; aliases codebuddy-ioa / codebuddy-international) — use it for international CodeBuddy accounts; codebuddy-en = WorkBuddy international edition (the WorkBuddyAI desktop CLI at C:\\Program Files\\WorkBuddyAI; aliases workbuddy-en / workbuddy-ai accepted; needs codebuddyEnToken in the settings file unless DSH already holds a workbuddy key — its login token is sealed by a protector key the headless CLI cannot read); workbuddy for the WorkBuddy domestic desktop CLI, also the office-scenario face (docs/slides, knowledge base, media generation, WeChat/WeCom replies). New calls without a backend follow the user-preferred default backend (settings file). Continuing a session routes back to its owning backend automatically.' },
+        backend: { type: 'string', enum: ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international'], description: 'codebuddy (default) for coding work (domestic CodeBuddy npm CLI); codebuddy-intl = the INTERNATIONAL face of that same npm CLI (product.ioa.json catalogue: claude-sonnet-5 / claude-opus-5 / gemini-3.1-pro / gpt-6-astra / hy3-ioa; aliases codebuddy-ioa / codebuddy-international) — use it for international CodeBuddy accounts; codebuddy-en = WorkBuddy international edition (the WorkBuddyAI desktop CLI at C:\\Program Files\\WorkBuddyAI; aliases workbuddy-en / workbuddy-ai accepted; needs codebuddyEnToken in the settings file unless DSH already holds a workbuddy key — its login token is sealed by a protector key the headless CLI cannot read); workbuddy for the WorkBuddy domestic desktop CLI, also the office-scenario face (docs/slides, knowledge base, media generation, WeChat/WeCom replies). New calls without a backend follow the user-preferred default backend (settings file). Continuing a session routes back to its owning backend automatically.' },
         mode: { type: 'string', enum: ['plan', 'accept-edits'], description: 'plan = no writes; accept-edits = allow edits (default).' },
         model: { type: 'string', description: 'Optional model id. When unspecified, the user-preferred default model (plugin settings) is used if set, else the CLI default. Two layers decide: the PRODUCT FACE decides whether the id exists in its catalogue, then the ACCOUNT decides whether it is licensed. The free tier (hy3, deepseek-v4.1-flash at x0.00 credits; hy4-preview at x0.29) belongs to the npm CLI faces codebuddy/codebuddy-intl: hy4-preview, hy3, hy3-x, deepseek-v4.1-flash, glm-5.3, glm-5.3-flash, glm-5.2, glm-5.1, glm-5v-turbo, minimax-m3, minimax-m2.7, kimi-k3-1, kimi-k2.8-preview, kimi-k2.7, kimi-k2.6, deepseek-v4-pro. codebuddy-en (WorkBuddyAI) carries NO hy4-preview and NO deepseek-v4.1-flash; its only free model is hy3. International ids (claude-sonnet-5, gemini-3.1-pro, ...) are account-gated. Availability is per ACCOUNT: the CLI rejects an id outside the account catalogue with "400 service info not found" and one inside it but unlicensed with "400 only available for authorized users" (many catalogue flagships such as claude-opus-4.8, gpt-5.4 and gpt-6-astra are in this second group for a domestic account). Run the CLI with a deliberately invalid model id to print "Currently supported models for your account:" and get the authoritative list; the plugin caches that result and the settings panel lists exactly those ids with their credit multiplier (x0.00 = free), read live from the CLI descriptor so it stays in sync with CLI upgrades. Prefer the cheapest model that can do the job, and prefer a free (x0.00) one for routine work. Pass a model only when the task clearly benefits from a specific one.' },
         effort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'Optional reasoning effort.' },
@@ -337,7 +319,7 @@ const TOOLS = [
         prompt: { type: 'string', description: 'Follow-up instruction for the ongoing codebuddy conversation.' },
         sessionId: { type: 'string', description: 'codebuddy session id to resume (from a prior codebuddy_run result).' },
         latest: { type: 'boolean', description: 'Continue the most recent codebuddy conversation.' },
-        backend: { type: 'string', enum: ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international', 'codebuddy-en', 'workbuddy-en', 'workbuddy-ai', 'workbuddy'], description: 'Which CLI face to resume on (codebuddy-en = WorkBuddy international, aliases workbuddy-en / workbuddy-ai accepted); defaults to the backend owning the sessionId, then the user-preferred default backend (settings file).' },
+        backend: { type: 'string', enum: ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international'], description: 'Which CLI face to resume on (codebuddy-en = WorkBuddy international, aliases workbuddy-en / workbuddy-ai accepted); defaults to the backend owning the sessionId, then the user-preferred default backend (settings file).' },
         mode: { type: 'string', enum: ['plan', 'accept-edits'], description: 'plan = no writes; accept-edits = allow edits (default).' },
         model: { type: 'string', description: 'Optional model id (two layers: product face carries it, account licenses it; the credit multiplier of each id comes from the CLI descriptor — see codebuddy_run).' },
         effort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },

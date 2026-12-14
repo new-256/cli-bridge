@@ -56,18 +56,15 @@ export function cbCatalogPathJoin(...parts) {
 export const BACKEND_MODEL_IDS = {
   'codebuddy': ['hy4-preview', 'hy3', 'hy3-x', 'deepseek-v4.1-flash', 'glm-5.3', 'glm-5.3-flash', 'glm-5.2', 'glm-5.1', 'glm-5v-turbo', 'minimax-m3', 'minimax-m2.7', 'kimi-k3-1', 'kimi-k2.8-preview', 'kimi-k2.7', 'kimi-k2.6', 'deepseek-v4-pro'],
   'codebuddy-intl': ['claude-sonnet-5', 'claude-sonnet-5-1m', 'claude-opus-5', 'claude-opus-4.8', 'claude-opus-4.8-1m', 'gemini-3.1-pro', 'gemini-3.5-flash', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4', 'glm-5.3-ioa', 'glm-5.3-flash-ioa', 'glm-5.2-ioa', 'kimi-k3-ioa', 'kimi-k2.8-preview', 'kimi-k2.6-ioa', 'minimax-m3-ioa', 'minimax-m2.7-ioa', 'deepseek-v4.1-flash', 'deepseek-v4-pro-ioa'],
-  // WorkBuddyAI 自制目录（product.json 顶层 37 项，按其 credits 排序：免费的在前）
-  'codebuddy-en': ['hy3', 'gpt-5.1-codex-mini', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'minimax-m3', 'gemini-3.0-flash', 'fast-model', 'deepseek-v3-2-volc', 'balanced-model', 'kimi-k2.5', 'kimi-k2.6', 'default-model-lite', 'glm-5.3', 'glm-5.2', 'glm-5.0', 'gpt-5.1-codex', 'gemini-2.5-pro', 'gemini-3.5-flash', 'gpt-5.3-codex', 'gemini-3.1-pro', 'gpt-5.6-terra', 'kimi-k3', 'gpt-5.4', 'primary-model', 'default-model', 'deep-model', 'gpt-5.5', 'gpt-5.6-sol', 'gpt-5.6-luna'],
-  // WorkBuddy 国内桌面自制目录（product.json：applicationName=WorkBuddy）
-  'workbuddy': ['auto', 'hy4-preview', 'hy3', 'hy3-x', 'deepseek-v4.1-flash', 'glm-5.3', 'glm-5.3-flash', 'glm-5.2', 'glm-5.1', 'glm-5v-turbo', 'minimax-m3', 'minimax-m2.7', 'kimi-k3-1', 'kimi-k2.8-preview', 'kimi-k2.7', 'kimi-k2.6', 'deepseek-v4-pro']
+  // WorkBuddy 两个面（codebuddy-en / workbuddy）已移除：它们与 CodeBuddy 共用额度，
+  // 且桌面封装的 token 在 headless CLI 里读不到（实测 401）。目录数据一并删除，
+  // 避免留下「声明存在但永远取不到」的死数据。
 }
 
 // 各后端真正生效的 product 描述文件位置（旧 core v1.6.1 verbatim）。
 export const PRODUCT_DESCRIPTOR_ENV = {
   'codebuddy': { env: 'CODEBUDDY_MODELS_FILE', rel: 'product.ioa.json', fallbackRel: 'product.json', accountDir: null },
-  'codebuddy-intl': { env: 'CODEBUDDY_INTL_MODELS_FILE', rel: 'product.ioa.json', fallbackRel: 'product.json', accountDir: null },
-  'codebuddy-en': { env: 'CODEBUDDY_EN_MODELS_FILE', rel: 'product.ioa.json', fallbackRel: 'product.json', accountDir: '.workbuddy-ai' },
-  'workbuddy': { env: 'WORKBUDDY_MODELS_FILE', rel: 'product.ioa.json', fallbackRel: 'product.json', accountDir: '.workbuddy' }
+  'codebuddy-intl': { env: 'CODEBUDDY_INTL_MODELS_FILE', rel: 'product.ioa.json', fallbackRel: 'product.json', accountDir: null }
 }
 
 // 倍率跨命名匹配（账号清单 id → 描述文件 id，旧 core verbatim）。
@@ -80,7 +77,8 @@ export const CREDIT_ID_ALIASES = {
 
 export const MODEL_DESCRIPTION = 'Optional model id. When unspecified, the user-preferred default model (plugin settings) is used if set, else the CLI default. Two layers decide: the PRODUCT FACE decides whether the id exists in its catalogue, then the ACCOUNT decides whether it is licensed. The free tier (hy3, deepseek-v4.1-flash at x0.00 credits; hy4-preview at x0.29) belongs to the npm CLI faces codebuddy/codebuddy-intl: hy4-preview, hy3, hy3-x, deepseek-v4.1-flash, glm-5.3, glm-5.3-flash, glm-5.2, glm-5.1, glm-5v-turbo, minimax-m3, minimax-m2.7, kimi-k3-1, kimi-k2.8-preview, kimi-k2.7, kimi-k2.6, deepseek-v4-pro. codebuddy-en (WorkBuddyAI) carries NO hy4-preview and NO deepseek-v4.1-flash; its only free model is hy3. International ids (claude-sonnet-5, gemini-3.1-pro, ...) are account-gated. Availability is per ACCOUNT: the CLI rejects an id outside the account catalogue with "400 service info not found" and one inside it but unlicensed with "400 only available for authorized users" (many catalogue flagships such as claude-opus-4.8, gpt-5.4 and gpt-6-astra are in this second group for a domestic account). Run the CLI with a deliberately invalid model id to print "Currently supported models for your account:" and get the authoritative list; the plugin caches that result and the settings panel lists exactly those ids with their credit multiplier (x0.00 = free), read live from the CLI descriptor so it stays in sync with CLI upgrades. Prefer the cheapest model that can do the job, and prefer a free (x0.00) one for routine work. Pass a model only when the task clearly benefits from a specific one.'
 
-export const BACKEND_ENUM = ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international', 'codebuddy-en', 'workbuddy-en', 'workbuddy-ai', 'workbuddy']
+// WorkBuddy 两个面（codebuddy-en / workbuddy 及其别名）已移除：只保留 CodeBuddy 国内 + 国际。
+export const BACKEND_ENUM = ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'codebuddy-international']
 
   export function accountConfigCandidates(backend, io) {
     const e = (io && io.env) || cbCatalogEnv
@@ -107,10 +105,6 @@ export const BACKEND_ENUM = ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'co
     const push = (root) => { if (root) for (const r of rels) out.push(cbCatalogPathJoin(root, ...r.split('/'))) }
     if (backend === 'codebuddy' || backend === 'codebuddy-intl') {
       push(e.APPDATA ? cbCatalogPathJoin(e.APPDATA, 'npm', 'node_modules', '@tencent-ai', 'codebuddy-code') : null)
-    } else if (backend === 'codebuddy-en') {
-      push('C:\\Program Files\\WorkBuddyAI\\resources\\app.asar.unpacked\\cli')
-    } else if (backend === 'workbuddy') {
-      push('C:\\Program Files\\WorkBuddy\\resources\\app.asar.unpacked\\cli')
     }
     return out
   }
@@ -299,12 +293,11 @@ export const BACKEND_ENUM = ['codebuddy', 'codebuddy-intl', 'codebuddy-ioa', 'co
 
 export const BACKEND_AUTH_IDS = {
   'codebuddy': 'Tencent-Cloud.coding-copilot',
-  'codebuddy-intl': 'Tencent-Cloud.coding-copilot',
-  'codebuddy-en': 'workbuddy-desktop-ai',
-  'workbuddy': 'workbuddy-desktop'
+  'codebuddy-intl': 'Tencent-Cloud.coding-copilot'
 }
 
-export const CREDENTIAL_KEYS = ['WORKBUDDY_TOKEN', 'WORKBUDDY_AI_TOKEN', 'CODEBUDDY_EN_TOKEN']
+// WorkBuddy 面已移除：这三个凭据键不再被任何后端消费。
+export const CREDENTIAL_KEYS = []
 
 // ── 凭据读取（搬自 codebuddy.mjs；fs/path 走 cbCatalog* 守卫，env 经 io 或注入）
   export function readBackendAuthDomain(backend, io) {
@@ -329,12 +322,18 @@ export const CREDENTIAL_KEYS = ['WORKBUDDY_TOKEN', 'WORKBUDDY_AI_TOKEN', 'CODEBU
     } catch (e) { return null }
   }
 
-  // DSH 凭据库第三通道（旧 core readDshWorkbuddyToken verbatim 语义；CODEBUDDY_
-  // CREDENTIALS_DIR 覆盖测试夹具；fs 经 deps 注入）。
-  export function readDshWorkbuddyToken(io) {
-    const e = (io && io.env) || cbCatalogEnv
-    const read = (io && io.readFileSync) || cbCatalogRead
-    const overrideDir = e.CODEBUDDY_CREDENTIALS_DIR || null
+    /**
+     * 读取 DSH 凭据库里的 WorkBuddy token。
+     *
+     * ⚠ 自 WorkBuddy 面移除后**没有调用方**了。保留导出仅为兼容仍引用它的外部测试/
+     * 旧调用点，但 `CREDENTIAL_KEYS` 已清空，所以它现在恒返回 null。
+     * 不要在新代码里使用；CodeBuddy 两个面的凭据来自 CLI 自身登录态。
+     */
+    export function readDshWorkbuddyToken(io) {
+      const e = (io && io.env) || cbCatalogEnv
+      const read = (io && io.readFileSync) || cbCatalogRead
+      if (!CREDENTIAL_KEYS.length) return null
+      const overrideDir = e.CODEBUDDY_CREDENTIALS_DIR || null
     const home = overrideDir || e.DSH_HOME || null
     if (!home) return null
     const files = [home + '\\.credentials.yaml', home + '\\.env', home + '/.credentials.yaml', home + '/.env']
@@ -352,9 +351,13 @@ export const CREDENTIAL_KEYS = ['WORKBUDDY_TOKEN', 'WORKBUDDY_AI_TOKEN', 'CODEBU
     return null
   }
 
-  // codebuddy-en 凭据链（旧 core verbatim）：设置面板 > CODEBUDDY_AUTH_TOKEN >
-  // DSH 凭据库。dynamic 沙箱无 fs → 第三通道自然缺席（旧 dynamic 本也有限）。
-  export function resolveEnToken(settingToken, io) {
+    /**
+     * codebuddy-en 凭据链（设置面板 > CODEBUDDY_AUTH_TOKEN > DSH 凭据库）。
+     *
+     * ⚠ WorkBuddy 面移除后没有调用方了。保留仅为兼容外部引用。
+     * 不要在新代码里使用。
+     */
+    export function resolveEnToken(settingToken, io) {
     const e = (io && io.env) || cbCatalogEnv
     const s = String(settingToken || '').trim()
     if (s) return { token: s, source: 'setting' }
@@ -364,4 +367,3 @@ export const CREDENTIAL_KEYS = ['WORKBUDDY_TOKEN', 'WORKBUDDY_AI_TOKEN', 'CODEBU
     if (fromStore) return { token: fromStore, source: 'dsh-store' }
     return { token: null, source: null }
   }
-

@@ -19,9 +19,10 @@ import {
   extractModelIds, parseCreditValue, formatCreditLabel, extractModelCredits, lookupModelCredits,
   backendModelCatalog, rememberAccountCatalog, getAccountCatalog, parseAccountModels,
   modelCatalogDetailed, formatModelCatalogText, cbCatalogSetHost,
-  BACKEND_AUTH_IDS, CREDENTIAL_KEYS, readBackendAuthDomain,
-  readDshWorkbuddyToken, resolveEnToken
-} from './codebuddy-catalog.mjs'
+    BACKEND_AUTH_IDS, CREDENTIAL_KEYS, readBackendAuthDomain,
+    // 仅为了继续导出到 _internals（兼容外部引用）；内部已无调用方。
+    readDshWorkbuddyToken, resolveEnToken
+  } from './codebuddy-catalog.mjs'
 // 探测/缓存那一层单独一片（要走子进程，与纯解析内聚度低；见 codebuddy-models-source.mjs 头注）。
 import {
   fetchHelpModelsSync, cachedCliModels, currentPreferredBackend, parseHelpModels, probeAccountModelsSync,
@@ -29,7 +30,7 @@ import {
 } from './codebuddy-models-source.mjs'
 import { codebuddyNormalizeBackupModels, codebuddyBackupModelCount, codebuddyBackupDiagnoseLine } from './codebuddy-backup.mjs'
 import { codebuddyModelsTool } from './codebuddy-models-tool.mjs'
-import { POLICY_TEXT, CODEBUDDY_LIMIT_RE, BACKENDS, BACKEND_ENDPOINTS, AUTH_DOMAIN_ENDPOINTS, BACKEND_LABELS, BACKEND_ALIASES, DEFAULT_BACKEND, SETTINGS_KEYS } from './codebuddy-consts.mjs'
+import { POLICY_TEXT, CODEBUDDY_LIMIT_RE, BACKENDS, BACKEND_ENDPOINTS, AUTH_DOMAIN_ENDPOINTS, BACKEND_LABELS, BACKEND_ALIASES, REMOVED_BACKENDS, DEFAULT_BACKEND, SETTINGS_KEYS } from './codebuddy-consts.mjs'
 import { RUN_PARAMS, CONTINUE_PARAMS, STATUS_PARAMS } from './codebuddy-schemas.mjs'
 
 
@@ -88,11 +89,16 @@ export default function defineProvider(deps = {}) {
 
   // 后端名规范化（v1.3.3 verbatim）：别名 + 大小写不敏感；非后端名原样返回。
   function normalizeBackend(v) {
-    if (typeof v !== 'string') return v
-    const lower = v.trim().toLowerCase()
-    const aliased = BACKEND_ALIASES[lower] || lower
-    return BACKENDS.indexOf(aliased) >= 0 ? aliased : v
-  }
+      if (typeof v !== 'string') return v
+      const lower = v.trim().toLowerCase()
+      const aliased = BACKEND_ALIASES[lower] || lower
+      if (BACKENDS.indexOf(aliased) >= 0) return aliased
+      // 已移除的 WorkBuddy 面：明确返回 null，而不是把 'workbuddy' 原样透传出去。
+      // 透传会让调用方以为它是个合法面，一直走到 spawn 才炸；返回 null 让
+      // resolveBackend 回落到默认后端，行为可预期。
+      if (REMOVED_BACKENDS.indexOf(aliased) >= 0) return null
+      return v
+    }
 
   // 后端解析优先级（旧 core verbatim）：显式 > 会话归属 > 用户偏好 > 默认。
   function resolveBackend(args, target, preferredBackend) {
@@ -110,20 +116,14 @@ export default function defineProvider(deps = {}) {
     if (endpoint && endpointHost(endpoint) !== endpointHost(product)) {
       out.CODEBUDDY_BASE_URL = endpoint
     }
-    if (backend === 'codebuddy-en') {
-      const tok = String(authToken || '').trim()
-      if (tok) out.CODEBUDDY_AUTH_TOKEN = tok
-    }
     return Object.keys(out).length ? out : null
   }
 
   // 可操作提示（旧 core endpointMismatchHint 三分支 verbatim）。
   function endpointMismatchHint(backend, authDomain, hasToken) {
-    if (backend === 'codebuddy-en' && !hasToken) {
-      return 'codebuddy-en（WorkBuddy 国际版）没有可用凭据。国际版的登录 token 被桌面 App 的 protector key 封装，该密钥不落盘、headless CLI 无法自行读取（CLI 自身报 category:"missing-key"）。桥接会依次尝试：插件设置 codebuddyEnToken → 环境变量 CODEBUDDY_AUTH_TOKEN → DSH 凭据库（.credentials.yaml / .env 里的 WORKBUDDY_TOKEN）——三者皆空。请在 DSH 里配好 workbuddy provider 的 key，或把国际版 token 填入插件设置；也可直接用 backend="workbuddy"（国内版桌面 CLI，免配置）。'
-    }
+    void hasToken
     if (backend === 'codebuddy-intl') {
-      return 'codebuddy-intl（CodeBuddy 国际版）使用同一个 npm CLI，但国际面模型由服务端按账号授权放行：未授权时 CLI 返回 400「model [...] is only available for authorized users」。若你用的是国内账号，请改用 backend="codebuddy"（国内面模型清单）或 backend="codebuddy-en"（WorkBuddy 国际版）。'
+      return 'codebuddy-intl（CodeBuddy 国际版）使用同一个 npm CLI，但国际面模型由服务端按账号授权放行：未授权时 CLI 返回 400「model [...] is only available for authorized users」。若你用的是国内账号，请改用 backend="codebuddy"（国内面模型清单）。'
     }
     const d = String(authDomain || '').trim().toLowerCase()
     if (d && endpointHost(resolveEndpoint(null, d)) !== endpointHost(BACKEND_ENDPOINTS[backend])) {
@@ -138,14 +138,13 @@ export default function defineProvider(deps = {}) {
   // ── 模型目录（面板/诊断用；无促销角标版，见头注 TODO）───────────────────────
   // ── 设置清洗（旧 normalizeBridgeSettings verbatim；updatedAt 透传）───────────
   function normalizeSettings(raw) {
-    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', codebuddyEnToken: '', endpointOverride: '', backupModels: '' }
+    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', endpointOverride: '', backupModels: '' }
     if (!raw || typeof raw !== 'object') return snap
     if (typeof raw.preferredBackend === 'string') {
       const nb = normalizeBackend(raw.preferredBackend)
       if (typeof nb === 'string' && BACKENDS.indexOf(nb) >= 0) snap.preferredBackend = nb
     }
     if (typeof raw.defaultModel === 'string') snap.defaultModel = raw.defaultModel.trim()
-    if (typeof raw.codebuddyEnToken === 'string') snap.codebuddyEnToken = raw.codebuddyEnToken.trim()
     if (typeof raw.endpointOverride === 'string') snap.endpointOverride = raw.endpointOverride.trim()
     snap.backupModels = codebuddyNormalizeBackupModels(raw.backupModels)
     if (typeof raw.updatedAt === 'number' && raw.updatedAt > 0) snap.updatedAt = raw.updatedAt
@@ -162,18 +161,15 @@ export default function defineProvider(deps = {}) {
     const byDomain = resolveEndpoint(null, authDomain)
     const endpoint = override || byDomain || BACKEND_ENDPOINTS[backend] || null
     const endpointSource = override ? 'override' : (byDomain ? 'auth-domain' : 'product')
-    const tok = resolveEnToken(backend === 'codebuddy-en' ? s.codebuddyEnToken : null, { env })
+    // WorkBuddy 面已移除，两个 CodeBuddy 面都由 CLI 自身登录态驱动，无需额外 token。
+    const tok = { source: 'not-needed', token: '' }
     return {
       backend: backend,
       authDomain: authDomain,
       endpoint: endpoint,
       endpointSource: endpointSource,
-      tokenSource: backend === 'codebuddy-en' ? tok.source : 'not-needed',
-      tokenHint: tok.source === 'setting' ? '来自设置面板'
-        : tok.source === 'env' ? '来自环境变量 CODEBUDDY_AUTH_TOKEN'
-          : tok.source === 'dsh-store' ? '来自 DSH 凭据库（自动复用 WORKBUDDY_TOKEN）'
-            : backend === 'codebuddy-en' ? '缺失：国际版 token 不落盘，需在设置面板填写或先在 DSH 配 workbuddy provider'
-              : '无需填写（国内版由 CLI 自行登录）',
+      tokenSource: 'not-needed',
+      tokenHint: '无需填写（由 codebuddy CLI 自身登录态驱动）',
       mismatch: endpointMismatchHint(backend, authDomain, !!tok.token) !== null,
       hint: endpointMismatchHint(backend, authDomain, !!tok.token) || null,
       defaultModel: String(s.defaultModel || '').trim() || '(CLI 默认)'
@@ -313,8 +309,8 @@ export default function defineProvider(deps = {}) {
     const bk = o.backend || DEFAULT_BACKEND
     const settings = o.settings || null
     const authDomain = readBackendAuthDomain(bk, { env })
-    const tok = resolveEnToken(bk === 'codebuddy-en' && settings ? settings.codebuddyEnToken : null, { env })
-    const inject = endpointEnv(bk, settings ? settings.endpointOverride : null, authDomain, tok.token)
+    // WorkBuddy 面已移除：只剩 CodeBuddy 两个 npm 面，凭据由 CLI 自身登录态驱动。
+    const inject = endpointEnv(bk, settings ? settings.endpointOverride : null, authDomain, '')
     return { argv: argv, timeoutSec: timeoutSec, mode: mode, env: o.env || inject }
   }
 
@@ -357,7 +353,8 @@ export default function defineProvider(deps = {}) {
     defaultBackend: DEFAULT_BACKEND,
     defaultMode: 'auto',
       exeName: 'codebuddy',
-      binEnvVars: ['CODEBUDDY_BIN', 'CODEBUDDY_EN_BIN', 'WORKBUDDY_BIN'],
+      // WorkBuddy 面已移除，WORKBUDDY_BIN / CODEBUDDY_EN_BIN 不再有意义。
+      binEnvVars: ['CODEBUDDY_BIN'],
       unavailableStatus: 'CODEBUDDY_UNAVAILABLE',
 
       // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
@@ -386,32 +383,9 @@ export default function defineProvider(deps = {}) {
     isTransientCliError,
     failureHint,
 
-    // codebuddy-en 无凭据的确定性前置（v1.3.1 语义，经 kit preflight 钩子实现）：
-    // 三通道皆空 → 直接 AUTH_REQUIRED（可操作指引进 stderr），不白跑一次 spawn。
-    // 其它后端一律放行。dynamic 沙箱无 fs → dsh-store 通道缺席，abort 提示即可。
-    preflight({ args, backend, engine, o }) {
-      if (backend !== 'codebuddy-en') return null
-      const settings = (o && o.getSettings && o.getSettings()) || null
-      const tok = resolveEnToken(settings ? settings.codebuddyEnToken : null, { env })
-      if (tok.token) return null
-      const authDomain = readBackendAuthDomain('codebuddy-en', { env })
-      const hint = endpointMismatchHint('codebuddy-en', authDomain, false)
-      return {
-        abort: {
-          ok: false,
-          status: 'AUTH_REQUIRED',
-          response: '',
-          sessionId: null,
-          durationSeconds: null,
-          numTurns: null,
-          totalTokens: null,
-          exitCode: null,
-          mode: (args && args.mode) || descriptor.defaultMode || 'auto',
-          backend: 'codebuddy-en',
-          stderr: hint
-        }
-      }
-    },
+    // preflight 钩子已随 WorkBuddy 面一起移除：它原本只用于在 codebuddy-en 无凭据时
+    // 提前 abort（避免白跑一次 spawn）。剩下两个 npm 面凭据由 CLI 自身登录态驱动，
+    // 没有可提前判定的确定性失败，所以不需要 preflight。
 
     tools: {
       run: {
@@ -437,13 +411,12 @@ export default function defineProvider(deps = {}) {
     extraTools: (deps.process || deps.nodeChild || deps.nodeFs) ? [codebuddyModelsTool({
       env, deps, BACKEND_ENUM, normalizeBackend, resolveBackend, modelCatalogDetailed, getAccountCatalog,
       // faceEnv：让账号探测打到**请求的那个产品面**（与 buildArgv 同一套端点/凭据注入）。
-      // 缺了它探测会走 CLI 自身默认登录面 —— 标着 codebuddy-en 却去问 codebuddy 面。
+      // 缺了它探测会走 CLI 自身默认登录面 —— 标着某个面却去问另一个面。
       faceEnv: (backend) => {
         try {
           const settings = (deps.settings && typeof deps.settings === 'object') ? deps.settings : {}
           const authDomain = readBackendAuthDomain(backend, { env })
-          const tok = resolveEnToken(backend === 'codebuddy-en' ? settings.codebuddyEnToken : null, { env })
-          return endpointEnv(backend, settings.endpointOverride, authDomain, tok.token) || {}
+          return endpointEnv(backend, settings.endpointOverride, authDomain, '') || {}
         } catch (e) { return {} }
       }
     })] : [],
@@ -452,7 +425,8 @@ export default function defineProvider(deps = {}) {
     // 级迁移由 keystone LEGACY_SOURCES 承担（字段名逐字相同）。
     settings: {
       keys: SETTINGS_KEYS,
-      secretKeys: ['codebuddyEnToken'],
+      // WorkBuddy 面已移除，codebuddyEnToken 不再有任何用途，从 secretKeys 摘掉。
+      secretKeys: [],
       defaults: () => normalizeSettings(null),
       normalize: (raw) => normalizeSettings(raw),
       meta() {
@@ -485,7 +459,7 @@ export default function defineProvider(deps = {}) {
             {
               key: 'preferredBackend', label: '默认后端', type: 'select',
               options: BACKENDS.map((b) => ({ value: b, label: BACKEND_LABELS[b] })),
-              note: '新会话未显式指定 backend 时用这里选的后端；单次调用可覆盖。codebuddy-en 需要 codebuddyEnToken 或 DSH 已配 workbuddy key。'
+              note: '新会话未显式指定 backend 时用这里选的后端；单次调用可覆盖。国内版与国际版共用同一个 npm CLI，凭据由 CLI 自身登录态驱动。'
             },
             {
               key: 'defaultModel', label: '默认模型', type: 'select', allowCustom: true, placeholder: '(CLI 默认)',
@@ -498,7 +472,6 @@ export default function defineProvider(deps = {}) {
               placeholder: '例如 glm-5.3, deepseek-v4.1-flash（逗号或换行分隔）',
               note: '仅作手动备选：失败后由你或智能体显式改 model 再重试；本桥不自动切换、不自动重试。以「拉取可用模型」的账号清单为准。'
             },
-            { key: 'codebuddyEnToken', label: 'WorkBuddy 国际版 Token', type: 'secret', note: '仅 backend="codebuddy-en" 需要。国际版登录 token 被 protector key 封装不落盘，只能手工提供；留空则自动尝试 DSH 凭据库的 WORKBUDDY_TOKEN。' },
             { key: 'endpointOverride', label: '端点覆盖', type: 'text', placeholder: 'https://…/v2', note: '一般留空：端点按登录域自动对齐（www.codebuddy.cn 等）。仅在需要强制指定 API 端点时填写，且必须自带 /v2。' }
           ]
         }
@@ -507,8 +480,8 @@ export default function defineProvider(deps = {}) {
         const s = normalizeSettings(snap)
         const lines = []
         const seen = new Set()
-        // 默认后端一行；codebuddy-en 是 4 面里唯一需要凭据的，恒附一行状态。
-        for (const b of [s.preferredBackend, 'codebuddy-en']) {
+        // 默认后端一行；两个面凭据都由 CLI 自身登录态驱动，状态行只报端点与登录域。
+        for (const b of [s.preferredBackend]) {
           if (seen.has(b)) continue
           seen.add(b)
           const d = diagnoseBackend(b, s, {})
@@ -533,8 +506,7 @@ export default function defineProvider(deps = {}) {
         let faceEnv = {}
         try {
           const authDomain = readBackendAuthDomain(face, { env: e })
-          const tok = resolveEnToken(face === 'codebuddy-en' ? s.codebuddyEnToken : null, { env: e })
-          faceEnv = endpointEnv(face, s.endpointOverride, authDomain, tok.token) || {}
+          faceEnv = endpointEnv(face, s.endpointOverride, authDomain, '') || {}
         } catch (err) { faceEnv = {} }
         let probe
         try {
@@ -595,7 +567,10 @@ export default function defineProvider(deps = {}) {
     backendLabels: BACKEND_LABELS, backendEndpoints: BACKEND_ENDPOINTS,
     authDomainEndpoints: AUTH_DOMAIN_ENDPOINTS, backendAuthIds: BACKEND_AUTH_IDS,
     staticModelIds: BACKEND_MODEL_IDS, endpointHost, resolveEndpoint, endpointEnv,
-    endpointMismatchHint, resolveEnToken, readDshWorkbuddyToken, readBackendAuthDomain,
+      endpointMismatchHint, readBackendAuthDomain,
+      // 这两个保留导出：WorkBuddy 面移除后已无内部调用方，但外部测试/旧调用点仍可能
+      // 引用。它们现在恒返回空（CREDENTIAL_KEYS 已清空），属于「明确失效」。
+      readDshWorkbuddyToken, resolveEnToken,
     diagnoseBackend, parseAccountModels, rememberAccountCatalog, getAccountCatalog,
     normalizeProductConfig, extractModelIds, extractModelCredits, parseCreditValue,
     formatCreditLabel, lookupModelCredits, normalizeSettings
