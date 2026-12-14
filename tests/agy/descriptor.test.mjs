@@ -31,12 +31,15 @@ test('单后端归一：任何取值都是 null（agy 无多后端）', () => {
   assert.equal(provider.resolveBackend({}, {}, null), null)
 })
 
-test('settings 分区为空实现（契约 §3：agy 无字段）', () => {
-  assert.deepEqual(provider.settings.keys, [])
-  assert.deepEqual(provider.settings.defaults(), {})
-  assert.deepEqual(provider.settings.normalize({ any: 1 }, {}), {})
-  assert.deepEqual(provider.settings.meta({}), { fields: [] })
-  assert.equal(provider.settings.diagnose({}, {}), '')
+test('settings 分区只提供备用模型清单（agy 无模型选择字段）', () => {
+  // 用户要求：六家都要有「备用模型」手动备选清单；agy 除此之外没有可配置模型字段。
+  assert.deepEqual(provider.settings.keys, ['backupModels'])
+  assert.deepEqual(provider.settings.defaults(), { backupModels: '' })
+  // 未知键丢弃；备用清单归一为逗号分隔去重串。
+  assert.deepEqual(provider.settings.normalize({ any: 1 }, {}), { backupModels: '' })
+  assert.deepEqual(provider.settings.normalize({ backupModels: ' a , b,, a ' }, {}), { backupModels: 'a,b' })
+  assert.deepEqual(provider.settings.meta({}).fields.map((f) => f.key), ['backupModels'])
+  assert.match(provider.settings.diagnose({ backupModels: 'a,b' }, {}), /backup models: 2/)
 })
 
 // ── buildArgv（旧 preset verbatim）────────────────────────────────────────────

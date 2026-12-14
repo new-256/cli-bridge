@@ -584,6 +584,7 @@ function createRunner(o) {
 // import { createStatusEngine, createRunner, clampInt } from '../core/bridge-kit.mjs'// import { BACKEND_MODEL_IDS, PRODUCT_DESCRIPTOR_ENV, CREDIT_ID_ALIASES, MODEL_DESCRIPTION, BACKEND_ENUM, accountConfigCandidates, productDescriptorCandidates, normalizeProductConfig, extractModelIds, parseCreditValue, formatCreditLabel, extractModelCredits, lookupModelCredits, backendModelCatalog, rememberAccountCatalog, getAccountCatalog, parseAccountModels, modelCatalogDetailed, formatModelCatalogText, cbCatalogSetHost, BACKEND_AUTH_IDS, CREDENTIAL_KEYS, readBackendAuthDomain, readDshWorkbuddyToken, resolveEnToken } from './codebuddy-catalog.mjs'
 // 探测/缓存那一层单独一片（要走子进程，与纯解析内聚度低；见 codebuddy-models-source.mjs 头注）。
 // import { fetchHelpModelsSync, cachedCliModels, currentPreferredBackend, parseHelpModels, probeAccountModelsSync, rememberCliModels, probeAccountModels } from './codebuddy-models-source.mjs'
+// import { codebuddyNormalizeBackupModels, codebuddyBackupModelCount, codebuddyBackupDiagnoseLine } from './codebuddy-backup.mjs'
 // import { codebuddyModelsTool } from './codebuddy-models-tool.mjs'
 // import { POLICY_TEXT, CODEBUDDY_LIMIT_RE, BACKENDS, BACKEND_ENDPOINTS, AUTH_DOMAIN_ENDPOINTS, BACKEND_LABELS, BACKEND_ALIASES, DEFAULT_BACKEND, SETTINGS_KEYS } from './codebuddy-consts.mjs'
 // import { RUN_PARAMS, CONTINUE_PARAMS, STATUS_PARAMS } from './codebuddy-schemas.mjs'
@@ -691,7 +692,7 @@ function defineProvider (deps = {}) {
   // ── 模型目录（面板/诊断用；无促销角标版，见头注 TODO）───────────────────────
   // ── 设置清洗（旧 normalizeBridgeSettings verbatim；updatedAt 透传）───────────
   function normalizeSettings(raw) {
-    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', codebuddyEnToken: '', endpointOverride: '' }
+    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', codebuddyEnToken: '', endpointOverride: '', backupModels: '' }
     if (!raw || typeof raw !== 'object') return snap
     if (typeof raw.preferredBackend === 'string') {
       const nb = normalizeBackend(raw.preferredBackend)
@@ -700,6 +701,7 @@ function defineProvider (deps = {}) {
     if (typeof raw.defaultModel === 'string') snap.defaultModel = raw.defaultModel.trim()
     if (typeof raw.codebuddyEnToken === 'string') snap.codebuddyEnToken = raw.codebuddyEnToken.trim()
     if (typeof raw.endpointOverride === 'string') snap.endpointOverride = raw.endpointOverride.trim()
+    snap.backupModels = codebuddyNormalizeBackupModels(raw.backupModels)
     if (typeof raw.updatedAt === 'number' && raw.updatedAt > 0) snap.updatedAt = raw.updatedAt
     return snap
   }
@@ -1035,6 +1037,11 @@ function defineProvider (deps = {}) {
               refresh: { label: '拉取可用模型' },
               note
             },
+            {
+              key: 'backupModels', label: '备用模型', type: 'text',
+              placeholder: '例如 glm-5.3, deepseek-v4.1-flash（逗号或换行分隔）',
+              note: '仅作手动备选：失败后由你或智能体显式改 model 再重试；本桥不自动切换、不自动重试。以「拉取可用模型」的账号清单为准。'
+            },
             { key: 'codebuddyEnToken', label: 'WorkBuddy 国际版 Token', type: 'secret', note: '仅 backend="codebuddy-en" 需要。国际版登录 token 被 protector key 封装不落盘，只能手工提供；留空则自动尝试 DSH 凭据库的 WORKBUDDY_TOKEN。' },
             { key: 'endpointOverride', label: '端点覆盖', type: 'text', placeholder: 'https://…/v2', note: '一般留空：端点按登录域自动对齐（www.codebuddy.cn 等）。仅在需要强制指定 API 端点时填写，且必须自带 /v2。' }
           ]
@@ -1052,6 +1059,8 @@ function defineProvider (deps = {}) {
           lines.push(b + ': ' + (d.endpoint || '?') + '（登录域 ' + (d.authDomain || '未读到') + '，' + d.tokenHint + '）')
           if (d.hint) lines.push('  ⚠ ' + d.hint)
         }
+        const backupLine = codebuddyBackupDiagnoseLine(s.backupModels)
+        if (backupLine) lines.push(backupLine)
         return lines.join('\n')
       },
       /**
@@ -1153,6 +1162,41 @@ function defineProvider (deps = {}) {
   }
   descriptor.hostOptions = () => host
   return descriptor
+}
+
+// ── inlined from providers/codebuddy-backup.mjs ──
+// providers/codebuddy-backup.mjs — codebuddy 备用模型清单纯函数（片文件）。
+//
+// 为什么单独成片：providers/codebuddy.mjs 已贴近 600 物理行红线（规则 §26），而 build 会把
+// providers/codebuddy-*.mjs 全部内联进同一 dynamic 沙箱作用域，故这里导出的符号主文件直接可用。
+//
+// 语义（用户明确要求）：备用模型只是**手动备选**清单 —— 失败后由人或智能体显式改 model
+// 参数再重试；本桥绝不自动切换模型、绝不自动重试。
+// 命名纪律：同一沙箱作用域内不得与其它片/kit 撞名，故统一 codebuddy 前缀。
+
+/** 逗号/分号/换行分隔 → trim → 丢空 → 去重（保序）→ 逗号重连。空串表示未设置。 */
+function codebuddyNormalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
+/** 备用模型数（诊断行用）。 */
+function codebuddyBackupModelCount(raw) {
+  const norm = codebuddyNormalizeBackupModels(raw)
+  return norm ? norm.split(',').filter(Boolean).length : 0
+}
+
+/** 诊断行：备用模型条数（手动可选，不自动切换）；未设置时返回 null，调用方跳过该行。 */
+function codebuddyBackupDiagnoseLine(raw) {
+  const n = codebuddyBackupModelCount(raw)
+  return n ? 'backup models: ' + n + ' 个（手动可选，不自动切换）' : null
 }
 
 // ── inlined from providers/codebuddy-catalog.mjs ──
@@ -1595,7 +1639,7 @@ const BACKEND_ALIASES = {
 
 const DEFAULT_BACKEND = 'codebuddy'
 
-const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride']
+const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride', 'backupModels']
 
 
 // ── inlined from providers/codebuddy-models-source.mjs ──
@@ -2153,7 +2197,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax"]
 
 
 return {

@@ -212,7 +212,7 @@ test('mimo_settings 在 preset 宿主有 nodeFs → saved 写盘 + 读回（临�
       const file = join(home, 'cli-bridge-settings.json')
       const all = JSON.parse(readFileSync(file, 'utf8'))
       assert.equal(all.mimo.defaultModel, 'xiaomi/mimo-v2.6-flash')
-      assert.deepEqual(Object.keys(all.mimo), ['defaultModel'])
+      assert.deepEqual(Object.keys(all.mimo), ['defaultModel', 'backupModels'])
       // 渲染面（renderSettings 旧行 verbatim）
       const out = settings.output.render({}, v)
       assert.match(out[0].text, /mimo settings/)

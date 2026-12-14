@@ -148,7 +148,7 @@ test('call(mimo_settings) 读文本含默认模型；带 model 写入临时 home
       const all = JSON.parse(fsRead(join(home, 'cli-bridge-settings.json'), 'utf8'))
       assert.equal(all.mimo.defaultModel, 'xiaomi/mimo-v2.6-flash')
       // 单一键分区：旧的双后端/桌面模型语义不再落盘。
-      assert.deepEqual(Object.keys(all.mimo), ['defaultModel'])
+      assert.deepEqual(Object.keys(all.mimo), ['defaultModel', 'backupModels'])
     } finally {
       io._cleanup()
       try { rmSync(home, { recursive: true, force: true }) } catch (e) {}

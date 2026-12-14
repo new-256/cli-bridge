@@ -234,7 +234,7 @@ test('settings.meta：只读缓存（未拉取时 options 为空），字段带 
   // MIMO_BIN 指向一个能输出模型清单的假 CLI：meta() 仍然不得起进程（只认缓存）。
   const m = provider.settings.meta({ MIMO_BIN: FIX('fake-mimo-models.mjs') })
   assert.equal(m.titleSuffix, 'MiMo')
-  assert.deepEqual(m.fields.map((f) => f.key), ['defaultModel'])
+  assert.deepEqual(m.fields.map((f) => f.key), ['defaultModel', 'backupModels'])
   assert.equal(m.fields[0].type, 'select')
   assert.equal(m.fields[0].allowCustom, true)
   assert.deepEqual(m.fields[0].options, [], 'meta() must not probe: cache empty before a manual pull')
@@ -341,20 +341,20 @@ test('failureHint：模型不可用指引 `mimo models` 与默认模型设置', 
 
 // ── settings 分区（契约 §3）─────────────────────────────────────────────────
 test('settings.keys 是 defaultModel（用户手动指定模型；不写死默认值）', () => {
-  assert.deepEqual(provider.settings.keys, ['defaultModel'])
-  assert.deepEqual(provider.settings.defaults(), { defaultModel: '' })
-  assert.deepEqual(provider.settings.normalize({ defaultModel: '  xiaomi/mimo-v2.6-flash  ', junk: 1, updatedAt: 123 }), { defaultModel: 'xiaomi/mimo-v2.6-flash' })
+  assert.deepEqual(provider.settings.keys, ['defaultModel', 'backupModels'])
+  assert.deepEqual(provider.settings.defaults(), { defaultModel: '', backupModels: '' })
+  assert.deepEqual(provider.settings.normalize({ defaultModel: '  xiaomi/mimo-v2.6-flash  ', junk: 1, updatedAt: 123 }), { defaultModel: 'xiaomi/mimo-v2.6-flash', backupModels: '' })
   // 缺失/非字符串/纯空白 → 空串（不传 --model，交 mimo CLI 自决）。
-  assert.deepEqual(provider.settings.normalize({}), { defaultModel: '' })
-  assert.deepEqual(provider.settings.normalize({ defaultModel: '   ' }), { defaultModel: '' })
-  assert.deepEqual(provider.settings.normalize({ defaultModel: 42 }), { defaultModel: '' })
-  assert.deepEqual(provider.settings.normalize(null), { defaultModel: '' })
+  assert.deepEqual(provider.settings.normalize({}), { defaultModel: '', backupModels: '' })
+  assert.deepEqual(provider.settings.normalize({ defaultModel: '   ' }), { defaultModel: '', backupModels: '' })
+  assert.deepEqual(provider.settings.normalize({ defaultModel: 42 }), { defaultModel: '', backupModels: '' })
+  assert.deepEqual(provider.settings.normalize(null), { defaultModel: '', backupModels: '' })
 })
 
 test('settings.meta：字段形状与 placeholder 稳定（不依赖任何探测结果）', () => {
   const m = provider.settings.meta()
   assert.equal(m.titleSuffix, 'MiMo')
-  assert.deepEqual(m.fields.map((f) => f.key), ['defaultModel'])
+  assert.deepEqual(m.fields.map((f) => f.key), ['defaultModel', 'backupModels'])
   assert.equal(m.fields[0].type, 'select')
   assert.equal(m.fields[0].allowCustom, true)
   assert.ok(Array.isArray(m.fields[0].options), 'options must be an array')

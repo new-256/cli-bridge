@@ -60,8 +60,14 @@ test('apply 注册四件套（三件套 + opencode_models）+ opencode:policy �
   assert.match(pol.text, /opencode_run/)
   // 提示词必须说清「凭据归 opencode 自己管」，避免 agent 循环重试。
   assert.match(pol.text, /opencode auth login/)
-  // 提示词必须引导优先用免费模型（用户要求）。
+  // 提示词必须明确优先 opencode-go 的免费模型（用户要求）：opencode-go + -free，不能暗示任何 -free 同等优先。
+  assert.match(pol.text, /opencode-go/)
+  assert.match(pol.text, /opencode-go\/[A-Za-z0-9_.-]*-free/)
+  assert.match(pol.text, /opencode-go\/beam-free/)
+  assert.match(pol.text, /opencode_models/)
   assert.match(pol.text, /-free/)
+  assert.doesNotMatch(pol.text, /ending in -free/)
+  assert.doesNotMatch(pol.text, /Prefer a free model for routine work/)
 })
 
 test('apply 宣告 opencode/mode 心跳（30s 续租）', () => {

@@ -39,7 +39,7 @@ test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
     assert.equal(p.tools[k].inputSchema.type, 'object')
     assert.ok(p.tools[k].description.length > 40, k + ' description present')
   }
-  assert.deepEqual(p.settings.keys, ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride'])
+  assert.deepEqual(p.settings.keys, ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride', 'backupModels'])
   assert.deepEqual(p.settings.secretKeys, ['codebuddyEnToken'])
 })
 
@@ -274,7 +274,7 @@ test('endpointMismatchHint 三分支 verbatim', () => {
 test('settings.normalize：bogus→默认、别名清洗、trim、secret 保留、updatedAt 透传', () => {
   const p = mk()
   const d = p.settings.defaults()
-  assert.deepEqual(d, { preferredBackend: 'codebuddy', defaultModel: '', codebuddyEnToken: '', endpointOverride: '' })
+  assert.deepEqual(d, { preferredBackend: 'codebuddy', defaultModel: '', codebuddyEnToken: '', endpointOverride: '', backupModels: '' })
   const s = p.settings.normalize({ preferredBackend: 'codebuddy-ioa', defaultModel: ' hy3 ', codebuddyEnToken: '  tok  ', endpointOverride: '', bogus: 1, updatedAt: 123 })
   assert.equal(s.preferredBackend, 'codebuddy-intl')
   assert.equal(s.defaultModel, 'hy3')
@@ -294,7 +294,7 @@ test('settings.meta：4 字段形态 + defaultModel 带「拉取可用模型」�
   })
   const m = p.settings.meta()
   assert.equal(m.titleSuffix, 'CodeBuddy')
-  assert.deepEqual(m.fields.map((f) => f.key), ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride'])
+  assert.deepEqual(m.fields.map((f) => f.key), ['preferredBackend', 'defaultModel', 'backupModels', 'codebuddyEnToken', 'endpointOverride'])
   const dm = m.fields[1]
   assert.equal(dm.type, 'select')
   assert.equal(dm.allowCustom, true)
@@ -314,7 +314,7 @@ test('settings.refreshModels：成功时回填缓存，随后 meta() 能读到�
     process,
     settings: { preferredBackend: 'codebuddy' }
   })
-  const r = await p.settings.refreshModels({ preferredBackend: 'codebuddy' }, process.env)
+  const r = await p.settings.refreshModels({ preferredBackend: 'codebuddy' })
   assert.equal(r.ok, true, String(r.error || ''))
   assert.equal(r.source, 'account-live')
   assert.ok(Array.isArray(r.ids) && r.ids.length > 0, 'ids must be non-empty on success')

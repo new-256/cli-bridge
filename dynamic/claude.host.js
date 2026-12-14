@@ -584,6 +584,7 @@ function createRunner(o) {
 //  - 只允许 import '../core/bridge-kit.mjs' 与同目录片文件（claude-exe / claude-models）。
 //  - 模型清单只认服务端权威探测；拿不到 = ok:false + 可操作错误（绝不静默空数组/配置冒充）。
 // import { createStatusEngine, createRunner, clampInt, isLimited } from '../core/bridge-kit.mjs'
+// import { claudeNormalizeBackupModels, claudeBackupModelCount } from './claude-backup.mjs'
 // import { claudeExeCandidates, claudePathHint, resolveExePrefix, splitExeSpec, CLAUDE_BIN_ENV_VARS } from './claude-exe.mjs'
 // import { PROBE_MODEL, parseSupportedModels, probeSupportedModels, readCachedModels, readConfiguredModels, listAccountModels, resetModelsCache, claudeConfigDir } from './claude-models.mjs'
 // import { ENDPOINT_MODES, DEFAULT_PROXY_URL, resolveEndpoint, overlaySettingsJson, readConfiguredBaseUrl } from './claude-endpoint.mjs'
@@ -599,9 +600,10 @@ const MODE_ENUM = ['auto', 'plan', 'accept-edits', 'bypass']
 const REFRESH_TIMEOUT_MS = 30000
 const REFRESH_HINT = '排查顺序：① 确认设置面板的「claude 可执行文件路径」或 CLAUDE_BIN 指向真实 claude（原生 .exe 优先）；② 确认 ~/.claude/settings.json 的 env 里 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN 指向可用端点（该面若未登录，先在终端跑一次 claude 完成登录）；③ 再点一次「拉取可用模型」。'
 
+
+
 /** 缓存年龄的短文案（面板 note 用；只描述事实，不假装新鲜）。 */
-function ageText(ms) {
-  const min = Math.floor(Math.max(0, Number(ms) || 0) / 60000)
+function ageText(ms) {  const min = Math.floor(Math.max(0, Number(ms) || 0) / 60000)
   if (min < 1) return '刚刚拉取'
   if (min < 60) return min + ' 分钟前拉取'
   return Math.floor(min / 60) + ' 小时前拉取'
@@ -977,14 +979,15 @@ function defineProvider (deps = {}) {
 
     // ── 设置分区（契约 §3）─────────────────────────────────────────────────────
     settings: {
-      keys: ['binPath', 'defaultModel', 'maxBudgetUsd'],
-      defaults: () => ({ binPath: '', defaultModel: '', maxBudgetUsd: '' }),
+      keys: ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels'],
+      defaults: () => ({ binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' }),
       normalize: (raw) => {
         const r = raw && typeof raw === 'object' ? raw : {}
-        const out = { binPath: '', defaultModel: '', maxBudgetUsd: '' }
+        const out = { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' }
         for (const k of ['binPath', 'defaultModel', 'maxBudgetUsd']) {
           if (typeof r[k] === 'string') out[k] = String(r[k]).trim()
         }
+        out.backupModels = claudeNormalizeBackupModels(r.backupModels)
         return out
       },
       /**
@@ -1024,6 +1027,11 @@ function defineProvider (deps = {}) {
               key: 'maxBudgetUsd', label: '单次最大花费（美元）', type: 'text',
               placeholder: '留空 = 不限制',
               note: '非空时自动附加 --max-budget-usd；调用参数 maxBudgetUsd 可覆盖。'
+            },
+            {
+              key: 'backupModels', label: '备用模型', type: 'text',
+              placeholder: '例如 deepseek-v4.1-flash[1M], muse-spark-1.3-contributor（逗号或换行分隔）',
+              note: '仅作**手动**备选清单：claude_run 失败（限流/端点拒绝/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」的实时结果为准。'
             },
             {
               key: 'endpointMode', label: '端点模式', type: 'select',
@@ -1089,6 +1097,8 @@ function defineProvider (deps = {}) {
         else bits.push('bin=PATH:claude')
         bits.push(s.defaultModel ? 'model=' + s.defaultModel : 'model=(claude 自决)')
         if (s.maxBudgetUsd) bits.push('maxBudget=$' + s.maxBudgetUsd)
+        const bk = claudeBackupModelCount(s.backupModels)
+        if (bk) bits.push('backup=' + bk + '(手动可选，不自动切换)')
         const cfg = readConfiguredModels(e)
         if (cfg.ok && cfg.models.length) bits.push('settings.json env: ' + cfg.models.length + ' 个别名映射（非权威清单）')
         if (!cfg.ok && cfg.error) bits.push('settings.json: ' + cfg.error.slice(0, 120))
@@ -1150,6 +1160,35 @@ function defineProvider (deps = {}) {
     return runner
   }
   return descriptor
+}
+
+// ── inlined from providers/claude-backup.mjs ──
+// providers/claude-backup.mjs — claude 备用模型清单纯函数（片文件）。
+//
+// 为什么单独成片：providers/claude.mjs 已贴近 600 物理行红线（规则 §26），而 build 会把
+// providers/claude-*.mjs 全部内联进同一 dynamic 沙箱作用域，故这里导出的符号主文件直接可用。
+//
+// 语义（用户明确要求）：备用模型只是**手动备选**清单 —— 失败后由人或智能体显式改 model
+// 参数再重试；本桥绝不自动切换模型、绝不自动重试。
+// 命名纪律：同一沙箱作用域内不得与其它片/kit 撞名，故统一 claude 前缀。
+
+/** 逗号/分号/换行分隔 → trim → 丢空 → 去重（保序）→ 逗号重连。空串表示未设置。 */
+function claudeNormalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
+/** 备用模型数（诊断行用）。 */
+function claudeBackupModelCount(raw) {
+  const norm = claudeNormalizeBackupModels(raw)
+  return norm ? norm.split(',').filter(Boolean).length : 0
 }
 
 // ── inlined from providers/claude-endpoint.mjs ──
@@ -1963,7 +2002,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax"]
 
 
 return {

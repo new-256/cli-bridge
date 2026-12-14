@@ -585,6 +585,28 @@ function createRunner(o) {
 
 function nowIso() { return new Date().toISOString() }
 
+/**
+ * 备用模型清单归一（六家同一语义；各 provider 自带副本以遵守沙箱"同作用域、禁止跨文件 import"纪律）。
+ * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
+ */
+function normalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
+/** 备用模型数（诊断行用）。 */
+function backupModelCount(raw) {
+  const norm = normalizeBackupModels(raw)
+  return norm ? norm.split(',').filter(Boolean).length : 0
+}
+
 // 模型清单 → 下拉选项 / id→label 映射（免费模型带 [free] 后缀，与 opencode_models 展示一致）。
 function modelLabel(m) { return String(m.id) + ((m && m.free) ? '  [free]' : '') }
 function modelsToOptions(models) {
@@ -935,16 +957,17 @@ function defineProvider (deps = {}) {
       return { ok: true, models: list, count: list.length }
     },
 
-    // 设置分区：用户可选「用哪个 opencode（exe 路径）」+「默认模型」+「默认 agent」。
+    // 设置分区：用户可选「用哪个 opencode（exe 路径）」+「默认模型」+「默认 agent」+「备用模型」。
     settings: {
-      keys: ['binPath', 'defaultModel', 'defaultAgent'],
-      defaults: () => ({ binPath: '', defaultModel: '', defaultAgent: '' }),
+      keys: ['binPath', 'defaultModel', 'defaultAgent', 'backupModels'],
+      defaults: () => ({ binPath: '', defaultModel: '', defaultAgent: '', backupModels: '' }),
       normalize: (raw) => {
         const r = raw && typeof raw === 'object' ? raw : {}
-        const out = { binPath: '', defaultModel: '', defaultAgent: '' }
+        const out = { binPath: '', defaultModel: '', defaultAgent: '', backupModels: '' }
         for (const k of ['binPath', 'defaultModel', 'defaultAgent']) {
           if (typeof r[k] === 'string') out[k] = String(r[k]).trim()
         }
+        out.backupModels = normalizeBackupModels(r.backupModels)
         return out
       },
       meta: (env2) => {
@@ -980,6 +1003,11 @@ function defineProvider (deps = {}) {
               options: [{ value: 'build', label: 'build（默认，全权限）' }, { value: 'plan', label: 'plan（只读）' }],
               placeholder: '留空 = opencode 默认 agent',
               note: 'opencode 只接受 primary agent；subagent 名会被 opencode 自身拒绝并回退。'
+            },
+            {
+              key: 'backupModels', label: '备用模型', type: 'text',
+              placeholder: '例如 opencode-go/hy4-flash-free, opencode-go/longcat-2.5-free（逗号或换行分隔）',
+              note: '仅作**手动**备选清单：opencode_run 失败（地区限制/线路故障/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」与 opencode_models 的实时结果为准。'
             }
           ]
         }
@@ -1015,6 +1043,8 @@ function defineProvider (deps = {}) {
         else bits.push('bin=PATH:opencode-cli')
         bits.push(s.defaultModel ? 'model=' + s.defaultModel : 'model=(opencode 自决)')
         if (s.defaultAgent) bits.push('agent=' + s.defaultAgent)
+        const bk = backupModelCount(s.backupModels)
+        if (bk) bits.push('backup=' + bk + '(手动可选，不自动切换)')
         return bits.join(' · ')
       }
     },
@@ -1452,7 +1482,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax"]
 
 
 return {

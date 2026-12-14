@@ -10,10 +10,11 @@ import defineClaude from './claude.mjs'
 import defineCodebuddy from './codebuddy.mjs'
 import defineCodex from './codex.mjs'
 import defineMimo from './mimo.mjs'
+import defineMinimax from './minimax.mjs'
 import defineOpencode from './opencode.mjs'
 
 /** 稳定顺序（家级灯渲染顺序 = 此顺序；新增项一律追加在末尾，不重排既有顺序）。 */
-export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex']
+export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax']
 
 /**
  * provider id → `preset/<dir>/` 目录名（**单一来源**）。
@@ -32,7 +33,8 @@ export const PRESET_DIRS = {
   mimo: 'mimo-first',
   opencode: 'opencode-first',
   claude: 'claude-first',
-  codex: 'codex-first'
+  codex: 'codex-first',
+  minimax: 'minimax-first'
 }
 
 const defs = {
@@ -41,6 +43,7 @@ const defs = {
   codebuddy: defineCodebuddy,
   codex: defineCodex,
   mimo: defineMimo,
+  minimax: defineMinimax,
   opencode: defineOpencode
 }
 

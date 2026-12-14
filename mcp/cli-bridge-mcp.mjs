@@ -31,12 +31,13 @@ import * as mimoMcp from './providers/mimo.mjs'
 import * as opencodeMcp from './providers/opencode.mjs'
 import * as claudeMcp from './providers/claude.mjs'
 import * as codexMcp from './providers/codex.mjs'
+import * as minimaxMcp from './providers/minimax.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.2.16'
+const SERVER_VERSION = '0.2.17'
 const PROTOCOL = '2024-11-05'
 
-const PROVIDERS = [agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp]
+const PROVIDERS = [agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp, minimaxMcp]
 
 function detectHomeDir() {
   if (process.env.DSH_HOME) return process.env.DSH_HOME
@@ -185,4 +186,3 @@ process.stdin.on('data', (d) => {
 process.stdin.on('end', () => { stdinClosed = true; maybeExit() })
 process.on('SIGINT', () => process.exit(0))
 process.on('SIGTERM', () => process.exit(0))
-

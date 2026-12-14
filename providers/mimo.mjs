@@ -33,6 +33,28 @@ export { mimoCandidateExePaths, resolveMimoExePrefix, parseMimoModels, fetchMimo
 // engine.resolveTarget（cwd + sessionId）完成，backend 恒 null。
 const DEFAULT_TIMEOUT_SEC = 600
 
+/**
+ * 备用模型清单归一（六家同一语义；各 provider 自带副本以遵守沙箱"同作用域、禁止跨文件 import"纪律）。
+ * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
+ */
+function normalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
+/** 备用模型数（诊断行用）。 */
+function backupModelCount(raw) {
+  const norm = normalizeBackupModels(raw)
+  return norm ? norm.split(',').filter(Boolean).length : 0
+}
+
 // 旧 LIMIT_RE（比 kit 版多 free-API/登录/第三方等 MiMo 文案；provider.isLimited 覆盖）。
 // 命名 MIMO_ 前缀：dynamic 内联时 kit 也声明顶层 LIMIT_RE，同名会在同一脚本作用域
 // 触发「Identifier already declared」构建错误（scripts/build.mjs 文本拼接的固有约束）。
@@ -315,11 +337,14 @@ export default function defineProvider(deps = {}) {
 
     // 设置分区（契约 §3）：keystone 读写/GUI；本处纯逻辑。diagnose/meta 必须同步。
     settings: {
-      keys: ['defaultModel'],
-      defaults: () => ({ defaultModel: '' }),
+      keys: ['defaultModel', 'backupModels'],
+      defaults: () => ({ defaultModel: '', backupModels: '' }),
       normalize(raw) {
         const src = raw && typeof raw === 'object' ? raw : {}
-        return { defaultModel: (typeof src.defaultModel === 'string' && src.defaultModel.trim()) ? src.defaultModel.trim() : '' }
+        return {
+          defaultModel: (typeof src.defaultModel === 'string' && src.defaultModel.trim()) ? src.defaultModel.trim() : '',
+          backupModels: normalizeBackupModels(src.backupModels)
+        }
       },
       meta(envArg) {
         const e = envArg && typeof envArg === 'object' ? envArg : env
@@ -336,6 +361,10 @@ export default function defineProvider(deps = {}) {
             note: options.length
               ? '共 ' + options.length + ' 个可用模型（上次手动拉取的结果，来自 `mimo models`）。点「拉取可用模型」可重新拉取；mimo_run/mimo_continue 的 model 参数可单次覆盖。'
               : '还没拉取过可用模型清单 —— 点右侧「拉取可用模型」按钮拉取（面板不再自动探测，避免拖慢首屏）。拉取失败会显示具体原因（mimo CLI 未安装 / 未登录 / 免费 API 已终止）。仍可手动输入 provider/model，如 xiaomi/mimo-v2.6-flash。'
+          }, {
+            key: 'backupModels', label: '备用模型', type: 'text',
+            placeholder: '例如 xiaomi/mimo-v2.6-pro, xiaomi/mimo-v2.6-flash（逗号或换行分隔）',
+            note: '仅作**手动**备选清单：mimo_run 失败时由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」的实时结果为准，这里不做实时校验。'
           }]
         }
       },
@@ -359,9 +388,11 @@ export default function defineProvider(deps = {}) {
         const s = settings && typeof settings === 'object' ? settings : {}
         const e = envArg && typeof envArg === 'object' ? envArg : env
         const model = s.defaultModel ? 'model=' + s.defaultModel : 'model=(未设置 → 不传 --model)'
-        if (e.MIMO_BIN || e.MIMO_CLI) return model + ' · bin=env:' + (e.MIMO_BIN || e.MIMO_CLI)
+        const bk = backupModelCount(s.backupModels)
+        const bkLine = bk ? ' · backup=' + bk + '(手动可选，不自动切换)' : ''
+        if (e.MIMO_BIN || e.MIMO_CLI) return model + ' · bin=env:' + (e.MIMO_BIN || e.MIMO_CLI) + bkLine
         const found = mimoCandidateExePaths(e)
-        return model + ' · ' + (found.length ? 'bin=' + found[0] : 'bin=PATH:mimo')
+        return model + ' · ' + (found.length ? 'bin=' + found[0] : 'bin=PATH:mimo') + bkLine
       }
     },
 

@@ -339,10 +339,10 @@ test('claude_models：extraTools 常驻注册（三形态都暴露），schema �
 
 test('settings：keys/defaults/normalize', () => {
   const s = provider.settings
-  assert.deepEqual(s.keys, ['binPath', 'defaultModel', 'maxBudgetUsd'])
-  assert.deepEqual(s.defaults(), { binPath: '', defaultModel: '', maxBudgetUsd: '' })
-  assert.deepEqual(s.normalize({ binPath: ' C:/x ', defaultModel: ' m ', maxBudgetUsd: ' 0.5 ', junk: 'z' }), { binPath: 'C:/x', defaultModel: 'm', maxBudgetUsd: '0.5' })
-  assert.deepEqual(s.normalize(null), { binPath: '', defaultModel: '', maxBudgetUsd: '' })
+  assert.deepEqual(s.keys, ['binPath', 'defaultModel', 'maxBudgetUsd', 'backupModels'])
+  assert.deepEqual(s.defaults(), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' })
+  assert.deepEqual(s.normalize({ binPath: ' C:/x ', defaultModel: ' m ', maxBudgetUsd: ' 0.5 ', junk: 'z' }), { binPath: 'C:/x', defaultModel: 'm', maxBudgetUsd: '0.5', backupModels: '' })
+  assert.deepEqual(s.normalize(null), { binPath: '', defaultModel: '', maxBudgetUsd: '', backupModels: '' })
   assert.equal(s.normalize({ binPath: 42 }).binPath, '', '非字符串字段不进分区')
 })
 

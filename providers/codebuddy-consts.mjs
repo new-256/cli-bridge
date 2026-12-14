@@ -68,5 +68,5 @@ export const BACKEND_ALIASES = {
 
 export const DEFAULT_BACKEND = 'codebuddy'
 
-export const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride']
+export const SETTINGS_KEYS = ['preferredBackend', 'defaultModel', 'codebuddyEnToken', 'endpointOverride', 'backupModels']
 

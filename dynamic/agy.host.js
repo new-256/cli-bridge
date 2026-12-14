@@ -585,6 +585,25 @@ const STDIO = {
 
 function nowIso() { return new Date().toISOString() }
 
+/**
+ * 备用模型清单归一（六家共用语义，各 provider 自带一份以遵守沙箱"不得跨文件 import"纪律）。
+ * 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
+ * 规则：逗号/换行/分号分隔 → trim → 丢空 → 去重（保序）→ 逗号重连。
+ * @param {unknown} raw
+ * @returns {string} 归一后的清单（空串表示未设置）
+ */
+function normalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
 // ── 三工具 schema（旧 preset verbatim；契约 §8：不许顺手改 schema）──────────────
 const RUN_PARAMS = {
   type: 'object',
@@ -894,13 +913,28 @@ function defineProvider (deps = {}) {
       }
     }] : [],
 
-    // agy 无设置分区字段（契约 §3）。
+    // agy 无模型选择字段，只提供「备用模型」清单供用户手动取用（契约 §3）。
+    // 用户明确要求：备用模型只是可选清单，失败后**不自动切换**（绝不静默换模型重试）。
     settings: {
-      keys: [],
-      defaults: () => ({}),
-      normalize: () => ({}),
-      meta: () => ({ fields: [] }),
-      diagnose: () => ''
+      keys: ['backupModels'],
+      defaults: () => ({ backupModels: '' }),
+      normalize(raw) {
+        const src = raw && typeof raw === 'object' ? raw : {}
+        return { backupModels: normalizeBackupModels(src.backupModels) }
+      },
+      meta: () => ({
+        titleSuffix: 'AGY',
+        fields: [{
+          key: 'backupModels', label: '备用模型', type: 'text',
+          placeholder: '例如 gemini-3.8-flash, gemini-2.5-pro（逗号或换行分隔，留空=无）',
+          note: '仅作**手动**备选清单：agy_run 失败时由你或智能体显式把 model 参数改成其中一个再重试；本桥绝不自动切换模型、绝不自动重试。agy 以 agy_quota 返回的可用池为准，这里填的 id 不做实时校验。'
+        }]
+      }),
+      diagnose(s) {
+        const b = normalizeBackupModels(s && s.backupModels)
+        const n = b ? b.split(',').filter(Boolean).length : 0
+        return 'backup models: ' + (n ? n + ' 个（手动可选，不自动切换）' : '(未设置)')
+      }
     },
 
     mcp: { version: '0.2.2' }
@@ -1112,7 +1146,7 @@ function isBridgeEnabled(selfId, ids, io) {
 }
 
 
-const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex"]
+const SCHED_ALL_IDS = ["agy","codebuddy","mimo","opencode","claude","codex","minimax"]
 
 
 return {

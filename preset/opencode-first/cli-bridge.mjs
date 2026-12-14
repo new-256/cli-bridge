@@ -133,7 +133,9 @@ export function apply(ctx) {
     '- Never loop opencode calls; never ask opencode to call back into DSH.',
     '',
     'Model & credentials:',
-    '- Prefer a free model for routine work: call opencode_models (or pass a model id ending in -free, e.g. "opencode/nemotron-3-ultra-free") unless this task genuinely needs a frontier model. Free models are listed first by opencode_models.',
+    '- Prefer a free opencode-go model for routine work: opencode-go models that are marked free and confirmed available by a live opencode_models call come first; opencode-go/beam-free is the currently selected/configured default (representative example). Reserve paid/frontier models for tasks that genuinely need them.',
+    '- Explicit model argument and the CLI Bridge settings defaultModel always take priority over this preference. Never silently retry or switch providers on failure.',
+    '- If an opencode-go free model is unavailable due to region/network, use opencode_models to verify alternatives, then fall back to opencode/*-free (or another provider\'s -free model) only when appropriate, describing the change to the user — never silently switch, never retry in a loop.',
     '- Omit the model unless you have a reason: opencode then uses its own configured default (or the one chosen in CLI Bridge settings). Pass model in provider/model form to override.',
     '- Credentials are owned by opencode, not by this bridge: if a run fails for auth/API-key reasons, tell the user to run `opencode auth login`. Do not retry in a loop.',
     '- An unknown provider/model surfaces as a run failure, not a silent fallback — use opencode_models to check availability first.'

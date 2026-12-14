@@ -71,6 +71,50 @@ export function codexReadText(p) {
   try { return fs.readFileSync(p, 'utf8') } catch (e) { return null }
 }
 
+/**
+ * 从 DSH 凭据库补 `env_key` 的取值（第四通道，仅在本进程环境变量缺失时用）。
+ *
+ * 为什么需要：codex 的 `env_key` 语义是"从环境变量读凭据"，而 DSH 桌面版**不会**把
+ * ~/.credentials.yaml 里的键注入到宿主进程环境。于是用户在 DSH 里配好 key、codex
+ * 配置也正确，桥却因为该 env 不存在而读到空 token → 401「unauthorized client detected」。
+ *
+ * 候选键按**确定性顺序**产生，绝不随机猜：
+ *   1. CODEX_BRIDGE_CREDENTIAL_KEY（显式覆盖，用户自己指定用哪个条目）
+ *   2. config.toml 的 env_key 原名
+ *   3. `<PROVIDER_NAME>_API_KEY` / `<PROVIDER_NAME>_KEY`（provider 名派生的常规命名，
+ *      例如 providerName=AgentRouter → AGENTROUTER_API_KEY）
+ * 命中哪个会回传在 source 里，便于诊断；值本身绝不写回环境、绝不进日志。
+ * @returns {{ token: string, source: string }} 未命中时 token 为空串
+ */
+export function codexTokenFromDshStore(envKey, env, providerName) {
+  const e = env || codexHostEnv || {}
+  const home = e.CODEX_BRIDGE_CREDENTIALS_DIR || e.DSH_HOME || ''
+  if (!home) return { token: '', source: '' }
+  const norm = (s) => String(s || '').trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase()
+  const candidates = []
+  const push = (v) => { const s = String(v || '').trim(); if (s && candidates.indexOf(s) < 0) candidates.push(s) }
+  push(e.CODEX_BRIDGE_CREDENTIAL_KEY)
+  push(envKey)
+  const pn = norm(providerName)
+  if (pn) { push(pn + '_API_KEY'); push(pn + '_KEY') }
+  if (!candidates.length) return { token: '', source: '' }
+
+  const files = [codexPathJoin(home, '.credentials.yaml'), codexPathJoin(home, '.env')]
+  for (const f of files) {
+    const text = codexReadText(f)
+    if (!text) continue
+    for (const key of candidates) {
+      const m = text.match(new RegExp('^[ \\t]*' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[ \\t]*[:=][ \\t]*(.+)$', 'm'))
+      if (!m) continue
+      const v = m[1].trim().replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '').trim()
+      // 与 codebuddy 凭据通道同一判据：拒绝 $VAR 引用与 <占位符>，只接受像真实密钥的值。
+      if (!v || v.startsWith('$') || /^<.*>$/.test(v)) continue
+      return { token: v, source: 'dsh-store:' + key + (key === envKey ? '' : ' (alias of ' + (envKey || providerName) + ')') }
+    }
+  }
+  return { token: '', source: '' }
+}
+
 /** CODEX_HOME 覆盖 ~/.codex（CLI 自身语义）。 */
 export function codexHomeDir(env) {
   const e = env || codexHostEnv || {}
@@ -113,7 +157,7 @@ export function codexParseToml(text) {
 /**
  * 汇总本机 codex 的生效配置。
  * @returns {{ home, configPath, configFound, providerName, baseUrl, token, model,
- *             catalogFile, authPath, authFound, authBaseUrl, authApiKey }}
+ *             catalogFile, envKey, envKeyPresent, authPath, authFound, authBaseUrl, authApiKey }}
  */
 export function codexReadConfig(env) {
   const e = env || codexHostEnv || {}
@@ -132,9 +176,20 @@ export function codexReadConfig(env) {
   const authBaseUrl = auth && typeof auth.OPENAI_BASE_URL === 'string' ? auth.OPENAI_BASE_URL : ''
   const authApiKey = auth && typeof auth.OPENAI_API_KEY === 'string' ? auth.OPENAI_API_KEY : ''
   const baseUrl = typeof block.base_url === 'string' && block.base_url ? block.base_url : authBaseUrl
-  const token = typeof block.experimental_bearer_token === 'string' && block.experimental_bearer_token
+  // 凭据三通道（按 codex CLI 自身优先级）：experimental_bearer_token > env_key 指向的
+  // 环境变量 > auth.json 的 OPENAI_API_KEY。
+  // ⚠️ env_key 一度被本桥漏读（2026-11-22 实测：AgentRouter 表只声明
+  // `env_key = CODEX_GATEWAY_API_KEY` 而没有内联 token，桥读到空 token → GET /models
+  // 必然 401「unauthorized client detected」，被误判成"密钥失效"）。
+  const inlineToken = typeof block.experimental_bearer_token === 'string' && block.experimental_bearer_token
     ? block.experimental_bearer_token
-    : authApiKey
+    : ''
+  const envKey = typeof block.env_key === 'string' ? String(block.env_key).trim() : ''
+  const envKeyValue = envKey ? String(e[envKey] || '') : ''
+  const token = inlineToken || envKeyValue || authApiKey
+  const tokenSource = inlineToken ? 'experimental_bearer_token'
+    : (envKeyValue ? 'env_key:' + envKey
+      : (authApiKey ? 'auth.json' : ''))
   return {
     home,
     configPath,
@@ -142,6 +197,10 @@ export function codexReadConfig(env) {
     providerName,
     baseUrl: String(baseUrl || ''),
     token: String(token || ''),
+    tokenSource,
+    inlineToken: String(inlineToken || ''),
+    envKey: String(envKey || ''),
+    envKeyPresent: envKey ? envKeyValue.length > 0 : false,
     model: typeof parsed.top.model === 'string' ? parsed.top.model : '',
     catalogFile: typeof parsed.top.model_catalog_json === 'string' ? parsed.top.model_catalog_json : '',
     authPath,
@@ -159,10 +218,22 @@ export function codexModelsEndpoint(env) {
   // 也可是 base_url（自动补 /models）；token 同理可覆盖。
   const override = String(e.CODEX_BRIDGE_MODELS_URL || '').trim()
   const base = String(override || cfg.baseUrl || '').trim()
-  const token = String(e.CODEX_BRIDGE_MODELS_TOKEN || cfg.token || '')
+  // token 解析链：显式覆盖 > config.toml 三通道（inline token / env_key 环境变量 /
+  // auth.json）> DSH 凭据库里的同名 env_key（DSH 桌面版不把凭据注入子进程环境，
+  // 缺这一环就会出现"配好了却 401"）。来源一并带出，供诊断与错误文案使用。
+  let token = String(e.CODEX_BRIDGE_MODELS_TOKEN || '').trim()
+  let tokenSource = token ? 'CODEX_BRIDGE_MODELS_TOKEN' : ''
+  if (!token) {
+    token = String(cfg.token || '')
+    tokenSource = token ? (cfg.tokenSource || 'config.toml') : ''
+  }
+  if (!token) {
+    const fromStore = codexTokenFromDshStore(cfg.envKey, e, cfg.providerName)
+    if (fromStore.token) { token = fromStore.token; tokenSource = fromStore.source }
+  }
   if (!base) {
     return {
-      ok: false, cfg, url: '', token: '', baseUrl: '', providerName: cfg.providerName,
+      ok: false, cfg, url: '', token: '', baseUrl: '', providerName: cfg.providerName, tokenSource: '',
       error: 'no base_url configured: ' + (cfg.configFound
         ? 'config.toml has no model_providers.' + (cfg.providerName || '<none>') + '.base_url and auth.json has no OPENAI_BASE_URL'
         : 'config.toml not found at ' + (cfg.configPath || '(unknown)')) +
@@ -176,11 +247,15 @@ export function codexModelsEndpoint(env) {
     baseUrl: base,
     url,
     token,
+    tokenSource,
     providerName: cfg.providerName
   }
 }
 
 // ── 可执行文件 ───────────────────────────────────────────────────────────────
+/** 请求上游时声明的客户端身份（部分网关按 UA 指纹放行，缺失即 401）。 */
+const CODEX_CLIENT_UA = 'codex_cli_rs/0.98.0 (Windows 11) terminal'
+
 /** 候选顺序：面板 binPath（调用方传入）> CODEX_BIN > CODEX_CLI > CODEX_CLI_PATH > PATH 名。 */
 export function codexExeCandidates(env) {
   const e = env || codexHostEnv || {}
@@ -289,7 +364,10 @@ function codexRememberLive(url, payload) {
 }
 
 function codexFetchInit(token, signal) {
-  const headers = { accept: 'application/json' }
+  // 上游网关（agentrouter.org 实测）按 **User-Agent 客户端指纹**设防：不带 Codex UA
+  // 一律 401「unauthorized client detected」，即使 Bearer 完全有效；带上 codex_cli_rs
+  // UA 立刻 200。故必须声明自己是 Codex 客户端，否则现场看起来像"密钥失效"。
+  const headers = { accept: 'application/json', 'user-agent': CODEX_CLIENT_UA }
   if (token) headers.authorization = 'Bearer ' + token
   const init = { method: 'GET', headers }
   // 面板「拉取可用模型」是 HTTP 请求上的同步等待：端点卡住时必须有上界，
@@ -298,10 +376,23 @@ function codexFetchInit(token, signal) {
   return init
 }
 
-function codexDescribeFetchError(status, body) {
+function codexDescribeFetchError(status, body, ep) {
   const head = String(body || '').replace(/\s+/g, ' ').trim().slice(0, 200)
   if (status === 401 || status === 403) {
-    return 'HTTP ' + status + ' — the provider rejected the credential. Set model_providers.<name>.experimental_bearer_token (or auth.json OPENAI_API_KEY) for the endpoint you actually use. ' + head
+    const cfg = (ep && ep.cfg) || {}
+    // 区分「压根没拿到凭据」与「凭据被拒」——这两种的下一步动作完全不同。
+    if (ep && !ep.token) {
+      const envKey = cfg.envKey || ''
+      const via = envKey
+        ? 'config.toml declares env_key = ' + JSON.stringify(envKey) + ', but that variable is absent from the host process environment and no same-named entry exists in the DSH credential store.'
+        : 'config.toml declares no experimental_bearer_token and no env_key for this provider, and ~/.codex/auth.json has no OPENAI_API_KEY.'
+      return 'HTTP ' + status + ' — no credential reached the request. ' + via +
+        ' Fix: set the variable / add the credential, or put experimental_bearer_token in [model_providers.' +
+        (cfg.providerName || '<name>') + ']. ' + head
+    }
+    return 'HTTP ' + status + ' — the provider rejected the credential (source: ' + String(ep.tokenSource || 'unknown') +
+      '). The token was sent, so this is a server-side rejection: verify the key belongs to this endpoint (base_url ' +
+      String(ep.baseUrl || '') + '), or rotate it. ' + head
   }
   return 'HTTP ' + status + (head ? ' — ' + head : '')
 }
@@ -332,7 +423,7 @@ export async function codexLiveModels(env, opts) {
   try { body = typeof res.text === 'function' ? await res.text() : JSON.stringify(res.json || {}) } catch (e) { body = '' }
   const status = Number(res && res.status) || 0
   if (!res || status < 200 || status >= 300) {
-    return { ok: false, source: 'live', models: [], url: ep.url, error: 'GET ' + ep.url + ' → ' + codexDescribeFetchError(status, body) }
+    return { ok: false, source: 'live', models: [], url: ep.url, error: 'GET ' + ep.url + ' → ' + codexDescribeFetchError(status, body, ep) }
   }
   const parsed = codexParseModelsPayload(body, 'live')
   if (!parsed.ok) return { ok: false, source: 'live', models: [], url: ep.url, error: ep.url + ': ' + parsed.error }
@@ -402,4 +493,83 @@ export function codexCachedModelOptions(env) {
     source: 'live', count: live.count, url: live.url, fetchedAt: live.fetchedAt,
     note: '上次拉取到 ' + live.count + ' 个模型（源：' + live.url + '，免费标 [free]）。点「拉取可用模型」重新获取。'
   }
+}
+
+// ── 备用模型清单（六家同一语义的 codex 副本）─────────────────────────────────
+// 放在本片文件而不是主文件：providers/codex.mjs 已接近 600 物理行红线（约定见头注），
+// build 会把 providers/codex-*.mjs 一并内联进同一沙箱作用域，故这里导出即可见。
+// 用户明确要求：备用模型只是**手动备选**，本桥绝不自动切换、绝不自动重试。
+// 前缀纪律：本文件与 codex.mjs / bridge-kit 共处一个作用域，故带 codex 前缀。
+export function codexNormalizeBackupModels(raw) {
+  if (Array.isArray(raw)) raw = raw.join(',')
+  const text = typeof raw === 'string' ? raw : ''
+  const out = []
+  for (const piece of String(text).split(/[,;\r\n]+/)) {
+    const v = piece.trim()
+    if (!v) continue
+    if (out.indexOf(v) < 0) out.push(v)
+  }
+  return out.join(',')
+}
+
+/** 备用模型数（诊断行用）。 */
+export function codexBackupModelCount(raw) {
+  const norm = codexNormalizeBackupModels(raw)
+  return norm ? norm.split(',').filter(Boolean).length : 0
+}
+
+/**
+ * 面板用的「本地目录候选」提示（codex 主文件受 600 行红线，实现放片文件）。
+ * catalog（model_catalog_json）与 builtin（~/.codex/models.json）都是**本地元数据**，
+ * 不代表服务端会接受这些 id —— 文案必须把这一点讲明，只作为可手动填入的线索。
+ * @returns {string} 空串表示没有本地候选
+ */
+export function codexLocalModelHint(env) {
+  const e = env || codexHostEnv || {}
+  const localNotes = []
+  const localIds = []
+  try {
+    for (const [label, r] of [['catalog', codexCatalogModels(e)], ['builtin', codexBuiltinModels(e)]]) {
+      if (r && r.ok && Array.isArray(r.models)) {
+        localNotes.push(label + ' ' + r.models.length + ' 个')
+        for (const m of r.models) if (m && m.id && localIds.indexOf(m.id) < 0) localIds.push(m.id)
+      }
+    }
+  } catch (err) { return '' }
+  if (!localIds.length) return ''
+  return ' 本地目录另有 ' + localIds.length + ' 个候选（' + localNotes.join('、') +
+    '，**非服务端权威**，仅可手动填入）：' + localIds.slice(0, 8).join(', ') +
+    (localIds.length > 8 ? ' …' : '')
+}
+
+/**
+ * 面板「备用模型」字段（codex 主文件受 600 行红线，字段定义放片文件）。
+ * 用户明确要求：这只是**手动备选**清单，本桥绝不自动切换模型、绝不自动重试。
+ * @returns {{key:string,label:string,type:string,placeholder:string,note:string}}
+ */
+export function codexBackupModelsField() {
+  return {
+    key: 'backupModels', label: '备用模型', type: 'text',
+    placeholder: '例如 gpt-6.1-sol, gpt-5.6-sol（逗号或换行分隔）',
+    note: '仅作**手动**备选清单：codex_run 失败（模型不被端点接受/地区限制/额度耗尽）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。拉取只认服务端权威清单（source=live）；~/.codex/models.json 与 model_catalog_json 是本地目录，不代表服务端可用，可先用 codex_models source=catalog 查看后再手填。'
+  }
+}
+
+/**
+ * codex 诊断行的沙箱/审批/备用/配置摘要（主文件受 600 行红线，实现放片文件）。
+ * @param {object} s normalize 后的设置分区
+ * @param {object} e 生效 env
+ * @returns {string} 单段文本，供 diagnose 以 ' · ' 串接
+ */
+export function codexSandboxApprovalBackupText(s, e) {
+  const st = s && typeof s === 'object' ? s : {}
+  const bits = []
+  bits.push('sandbox=' + (st.sandboxMode || 'mode 派生'))
+  bits.push('approval=' + (st.approvalPolicy || 'codex config'))
+  const bk = codexBackupModelCount(st.backupModels)
+  if (bk) bits.push('backup=' + bk + '(手动可选，不自动切换)')
+  const cfg = codexReadConfig(e)
+  if (cfg.model) bits.push('cfg.model=' + cfg.model)
+  bits.push('home=' + (codexHomeDir(e) || '?'))
+  return bits.join(' · ')
 }

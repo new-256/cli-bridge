@@ -288,9 +288,9 @@ test('foldStreamEvent：无关/畸形事件不炸', () => {
 
 // ── settings / failureHint ─────────────────────────────────────────────────
 test('settings 分区：normalize 丢弃未知键，diagnose 反映 exe 来源与模型', () => {
-  assert.deepEqual(Object.keys(provider.settings.defaults()).sort(), ['binPath', 'defaultAgent', 'defaultModel'])
+  assert.deepEqual(Object.keys(provider.settings.defaults()).sort(), ['backupModels', 'binPath', 'defaultAgent', 'defaultModel'])
   const n = provider.settings.normalize({ binPath: ' C:/oc.exe ', junk: 1 })
-  assert.deepEqual(n, { binPath: 'C:/oc.exe', defaultModel: '', defaultAgent: '' })
+  assert.deepEqual(n, { binPath: 'C:/oc.exe', defaultModel: '', defaultAgent: '', backupModels: '' })
   // diagnose 反映真实生效来源：env 覆盖 > 桌面版探测 > PATH。
   assert.match(provider.settings.diagnose({}, { OPENCODE_BIN: 'C:/x.exe' }), /bin=env:C:\/x\.exe/)
   assert.match(provider.settings.diagnose({ binPath: 'C:/p.exe' }, {}), /bin=设置:C:\/p\.exe/)
@@ -306,12 +306,17 @@ test('settings.meta：三个字段均为可自定义下拉；模型下拉只读�
   // 同文件顺序执行），保证断言在缓存为空时运行。
   const meta = provider.settings.meta({ OPENCODE_BIN: FIX('fake-opencode-models.mjs') })
   const keys = meta.fields.map((f) => f.key)
-  assert.deepEqual(keys, ['binPath', 'defaultModel', 'defaultAgent'])
-  for (const f of meta.fields) {
+  assert.deepEqual(keys, ['binPath', 'defaultModel', 'defaultAgent', 'backupModels'])
+  // backupModels 是自由文本清单（逗号分隔），不是下拉；其余三项必须是可自定义下拉。
+  const selectFields = meta.fields.filter((f) => f.key !== 'backupModels')
+  for (const f of selectFields) {
     assert.equal(f.type, 'select', f.key + ' must be a select')
     assert.equal(f.allowCustom, true, f.key + ' must allow custom input')
     assert.ok(Array.isArray(f.options), f.key + ' options must be an array')
   }
+  const backup = meta.fields.find((f) => f.key === 'backupModels')
+  assert.equal(backup.type, 'text', 'backupModels is a manual comma-separated list')
+  assert.match(String(backup.note), /手动/, 'note must say it is manual only')
   const model = meta.fields.find((f) => f.key === 'defaultModel')
   assert.deepEqual(model.options, [], 'meta() must not probe: cache empty before a manual pull')
   assert.deepEqual(model.refresh, { label: '拉取可用模型' })

@@ -253,12 +253,18 @@ export function check(env) {
   const withArg = provider.buildArgv(['mimo'], { prompt: 'x', model: 'xiaomi/mimo-v2.6-flash' }, { planActive: false })
   const mi = withArg.argv.indexOf('--model')
   if (mi < 0 || withArg.argv[mi + 1] !== 'xiaomi/mimo-v2.6-flash') throw new Error('mimo mcp: --model must carry the provider/model argument')
-  // 设置分区契约：defaultModel 单一键，默认空串（不写死模型）。
+  // 设置分区契约：defaultModel（空串=不写死模型）+ backupModels（手动备选清单）。
   const keys = provider.settings.keys
-  if (keys.length !== 1 || keys[0] !== 'defaultModel') throw new Error('mimo mcp: settings.keys must be [defaultModel]')
+  if (keys.length !== 2 || keys[0] !== 'defaultModel' || keys[1] !== 'backupModels') {
+    throw new Error('mimo mcp: settings.keys must be [defaultModel, backupModels]')
+  }
   if (provider.settings.defaults().defaultModel !== '') throw new Error('mimo mcp: defaultModel default must be empty (mimo CLI self-decides)')
+  if (provider.settings.defaults().backupModels !== '') throw new Error('mimo mcp: backupModels default must be empty (manual opt-in list only)')
   if (provider.settings.normalize({ defaultModel: '  xiaomi/mimo-v2.6-pro  ', junk: 1 }).defaultModel !== 'xiaomi/mimo-v2.6-pro') {
     throw new Error('mimo mcp: settings.normalize must trim defaultModel and drop unknown keys')
+  }
+  if (provider.settings.normalize({ backupModels: ' a , b,, a ' }).backupModels !== 'a,b') {
+    throw new Error('mimo mcp: settings.normalize must dedupe backupModels')
   }
   // 单后端：无 backend 概念残留（旧 mimo-desktop 已取消）。
   if (provider.resolveBackend({ backend: 'mimo-desktop' }, null, null) != null) throw new Error('mimo mcp: backend must stay null after de-desktop-ification')

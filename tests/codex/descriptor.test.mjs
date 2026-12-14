@@ -370,7 +370,7 @@ test('settings.meta：只读缓存、绝不探测（★ 不发请求），字段
   const m = p.settings.meta(env)
   assert.equal(m.titleSuffix, 'Codex')
   const keys = m.fields.map((f) => f.key)
-  assert.deepEqual(keys, ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy'])
+  assert.deepEqual(keys, ['binPath', 'defaultModel', 'backupModels', 'sandboxMode', 'approvalPolicy'])
   const model = m.fields.find((f) => f.key === 'defaultModel')
   assert.equal(model.type, 'select')
   assert.equal(model.allowCustom, true)
@@ -431,14 +431,14 @@ test('settings.refreshModels：端点回 2xx 但零可用项 → 仍然 ok:false
 
 test('settings.normalize：未知键丢弃、枚举非法归零、字符串 trim', () => {
   const out = provider.settings.normalize({ binPath: ' C:/codex.exe ', defaultModel: ' m ', sandboxMode: 'bogus', approvalPolicy: 'never', evil: 'x' })
-  assert.deepEqual(out, { binPath: 'C:/codex.exe', defaultModel: 'm', sandboxMode: '', approvalPolicy: 'never' })
-  assert.deepEqual(provider.settings.normalize(null), { binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '' })
+  assert.deepEqual(out, { binPath: 'C:/codex.exe', defaultModel: 'm', sandboxMode: '', approvalPolicy: 'never', backupModels: '' })
+  assert.deepEqual(provider.settings.normalize(null), { binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '', backupModels: '' })
 })
 
 test('settings.meta：无 CODEX_HOME/端点时 defaultModel 候选项为空（说明由 §3.2 的 note 负责）', () => {
   const m = provider.settings.meta({})
   const keys = m.fields.map((f) => f.key)
-  assert.deepEqual(keys, ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy'])
+  assert.deepEqual(keys, ['binPath', 'defaultModel', 'backupModels', 'sandboxMode', 'approvalPolicy'])
   const model = m.fields.find((f) => f.key === 'defaultModel')
   assert.equal(model.type, 'select')
   assert.deepEqual(model.options, [])

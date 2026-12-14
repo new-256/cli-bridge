@@ -27,9 +27,12 @@ import {
   fetchHelpModelsSync, cachedCliModels, currentPreferredBackend, parseHelpModels, probeAccountModelsSync,
   rememberCliModels, probeAccountModels
 } from './codebuddy-models-source.mjs'
+import { codebuddyNormalizeBackupModels, codebuddyBackupModelCount, codebuddyBackupDiagnoseLine } from './codebuddy-backup.mjs'
 import { codebuddyModelsTool } from './codebuddy-models-tool.mjs'
 import { POLICY_TEXT, CODEBUDDY_LIMIT_RE, BACKENDS, BACKEND_ENDPOINTS, AUTH_DOMAIN_ENDPOINTS, BACKEND_LABELS, BACKEND_ALIASES, DEFAULT_BACKEND, SETTINGS_KEYS } from './codebuddy-consts.mjs'
 import { RUN_PARAMS, CONTINUE_PARAMS, STATUS_PARAMS } from './codebuddy-schemas.mjs'
+
+
 
 export default function defineProvider(deps = {}) {
   const env = deps.env || {}
@@ -135,7 +138,7 @@ export default function defineProvider(deps = {}) {
   // ── 模型目录（面板/诊断用；无促销角标版，见头注 TODO）───────────────────────
   // ── 设置清洗（旧 normalizeBridgeSettings verbatim；updatedAt 透传）───────────
   function normalizeSettings(raw) {
-    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', codebuddyEnToken: '', endpointOverride: '' }
+    const snap = { preferredBackend: DEFAULT_BACKEND, defaultModel: '', codebuddyEnToken: '', endpointOverride: '', backupModels: '' }
     if (!raw || typeof raw !== 'object') return snap
     if (typeof raw.preferredBackend === 'string') {
       const nb = normalizeBackend(raw.preferredBackend)
@@ -144,6 +147,7 @@ export default function defineProvider(deps = {}) {
     if (typeof raw.defaultModel === 'string') snap.defaultModel = raw.defaultModel.trim()
     if (typeof raw.codebuddyEnToken === 'string') snap.codebuddyEnToken = raw.codebuddyEnToken.trim()
     if (typeof raw.endpointOverride === 'string') snap.endpointOverride = raw.endpointOverride.trim()
+    snap.backupModels = codebuddyNormalizeBackupModels(raw.backupModels)
     if (typeof raw.updatedAt === 'number' && raw.updatedAt > 0) snap.updatedAt = raw.updatedAt
     return snap
   }
@@ -479,6 +483,11 @@ export default function defineProvider(deps = {}) {
               refresh: { label: '拉取可用模型' },
               note
             },
+            {
+              key: 'backupModels', label: '备用模型', type: 'text',
+              placeholder: '例如 glm-5.3, deepseek-v4.1-flash（逗号或换行分隔）',
+              note: '仅作手动备选：失败后由你或智能体显式改 model 再重试；本桥不自动切换、不自动重试。以「拉取可用模型」的账号清单为准。'
+            },
             { key: 'codebuddyEnToken', label: 'WorkBuddy 国际版 Token', type: 'secret', note: '仅 backend="codebuddy-en" 需要。国际版登录 token 被 protector key 封装不落盘，只能手工提供；留空则自动尝试 DSH 凭据库的 WORKBUDDY_TOKEN。' },
             { key: 'endpointOverride', label: '端点覆盖', type: 'text', placeholder: 'https://…/v2', note: '一般留空：端点按登录域自动对齐（www.codebuddy.cn 等）。仅在需要强制指定 API 端点时填写，且必须自带 /v2。' }
           ]
@@ -496,6 +505,8 @@ export default function defineProvider(deps = {}) {
           lines.push(b + ': ' + (d.endpoint || '?') + '（登录域 ' + (d.authDomain || '未读到') + '，' + d.tokenHint + '）')
           if (d.hint) lines.push('  ⚠ ' + d.hint)
         }
+        const backupLine = codebuddyBackupDiagnoseLine(s.backupModels)
+        if (backupLine) lines.push(backupLine)
         return lines.join('\n')
       },
       /**

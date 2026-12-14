@@ -26,7 +26,8 @@ import { createStatusEngine, createRunner, clampInt, isLimited, endpointHost } f
 import {
   codexSetHost, codexResolveExePrefix, codexExeCandidates, codexReadConfig,
   codexModelsEndpoint, codexCachedModelOptions, codexCachedLiveModels, codexLiveModels,
-  codexCatalogModels, codexBuiltinModels, codexHomeDir
+  codexCatalogModels, codexBuiltinModels, codexHomeDir,
+  codexNormalizeBackupModels, codexBackupModelCount, codexLocalModelHint, codexBackupModelsField, codexSandboxApprovalBackupText
 } from './codex-cli.mjs'
 import { codexModelsTool } from './codex-models.mjs'
 export { codexResolveExePrefix, codexExeCandidates }
@@ -416,8 +417,8 @@ export default function defineProvider(deps = {}) {
       : [],
 
     settings: {
-      keys: ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy'],
-      defaults: () => ({ binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '' }),
+      keys: ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy', 'backupModels'],
+      defaults: () => ({ binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '', backupModels: '' }),
       normalize: (raw) => {
         const r = raw && typeof raw === 'object' ? raw : {}
         const pick = (v) => (typeof v === 'string' ? String(v).trim() : '')
@@ -427,16 +428,17 @@ export default function defineProvider(deps = {}) {
           binPath: pick(r.binPath),
           defaultModel: pick(r.defaultModel),
           sandboxMode: SANDBOX_MODES.indexOf(sandbox) >= 0 ? sandbox : '',
-          approvalPolicy: APPROVAL_POLICIES.indexOf(approval) >= 0 ? approval : ''
+          approvalPolicy: APPROVAL_POLICIES.indexOf(approval) >= 0 ? approval : '',
+          backupModels: codexNormalizeBackupModels(r.backupModels)
         }
       },
-      // 面板是同步回调，且**不再自动探测**（契约 §3.2）：defaultModel 的候选只来自
-      // 已缓存的 live 清单（codexCachedModelOptions 纯读，不 spawnSync、不发请求）。
+      // 面板同步回调、**不自动探测**（契约 §3.2）：候选只来自已缓存的 live 清单；
       // 探测由用户点「拉取可用模型」→ settings.refreshModels() 显式触发。
       meta: (env2) => {
         const e = env2 && typeof env2 === 'object' ? env2 : env
         const opts = codexCachedModelOptions(e)
         const exeCandidates = codexExeCandidates(e)
+        const localHint = codexLocalModelHint(e) // 本地目录提示；实现在片文件
         return {
           titleSuffix: 'Codex',
           fields: [
@@ -452,8 +454,9 @@ export default function defineProvider(deps = {}) {
               // 面板据此渲染「手动拉取」按钮（契约 §3.2）；meta() 自身永不探测。
               refresh: { label: '拉取可用模型' },
               placeholder: '留空 = 由 ~/.codex/config.toml 的 model 决定',
-              note: opts.note
+              note: opts.note + localHint
             },
+            codexBackupModelsField(),
             {
               key: 'sandboxMode', label: '沙箱策略', type: 'select',
               options: [
@@ -521,12 +524,10 @@ export default function defineProvider(deps = {}) {
         if (ep.ok) {
           const cached = codexCachedLiveModels(e)
           bits.push('endpoint=' + endpointHost(ep.url) + (cached && cached.ok ? ' live=' + cached.count : ' live=未缓存'))
+          // 凭据来源：拉取失败的绝大多数根因就在这里，故诊断行必须自报。
+          bits.push('token=' + (ep.tokenSource || '(无凭据)'))
         } else bits.push('endpoint=未配置')
-        bits.push('sandbox=' + (s.sandboxMode || 'mode 派生'))
-        bits.push('approval=' + (s.approvalPolicy || 'codex config'))
-        const cfg = codexReadConfig(e)
-        if (cfg.model) bits.push('cfg.model=' + cfg.model)
-        bits.push('home=' + (codexHomeDir(e) || '?'))
+        bits.push(codexSandboxApprovalBackupText(s, e))
         return bits.join(' · ')
       }
     },
@@ -594,3 +595,4 @@ export default function defineProvider(deps = {}) {
   }
   return descriptor
 }
+
