@@ -117,9 +117,24 @@ const defs = {
     if (!factory) throw new Error('cli-bridge: unknown provider ' + JSON.stringify(id))
     const descriptor = factory(deps || {})
     // 新能力用可选字段挂载：既有 28 字段一个不动，旧调用方零感知。
-    // 已声明 transports 的 provider（未来双形态）优先，绝不覆盖。
-    if (descriptor && !descriptor.transports && !Object.isFrozen(descriptor)) {
-      try { descriptor.transports = providerTransports(id) } catch (e) { /* 冻结对象：留给调用方 attach */ }
+    //
+    // ⚠ transports 必须**单一真相**：providerTransports(id) 按 ACP_ADAPTERS 生成，
+    // 那是实测能力的唯一来源。provider 文件里手写的那份只用来表达
+    // 「这家声明了 acp」，字段细节一律以 providerTransports 为准 ——
+    // 否则手写版缺 bin/adapter/source/capabilities，面板就看不到适配器信息（实测踩到：
+    // 给 8 家手写 transports 后，它们的 acp 只有 3 个字段，而自动补全的有 8 个）。
+    if (descriptor && !Object.isFrozen(descriptor)) {
+      const declared = descriptor.transports
+      const authoritative = providerTransports(id)
+      // provider 声明了 acp 但 ACP_ADAPTERS 没登记 → 响亮失败，不静默降级
+      if (declared && declared.acp && !authoritative.acp) {
+        throw new Error('cli-bridge: provider "' + id + '" declared transports.acp but has no ACP_ADAPTERS entry')
+      }
+      // exec 若 provider 明确写了 none（不可用），保留该语义
+      if (declared && declared.exec && declared.exec.protocol === 'none') {
+        authoritative.exec = { protocol: 'none' }
+      }
+      descriptor.transports = authoritative
     }
     // 可执行文件解析器挂到描述符上。
     //
@@ -145,13 +160,31 @@ export function providerMeta(id) {
  * 迁移期的 transports 声明（ARCHITECTURE-LAYERS.md §3.2 / §5.3）。
  * 未声明 ACP 的 provider 只有 exec —— 选路层据此显式给出「不支持 ACP」原因。
  */
-export function providerTransports(id) {
-  const out = { exec: { protocol: EXEC_PROTOCOL } }
-  const a = getAcpAdapter(id)
-  // verified 是「这条声明经真实握手验证」的证据日期（来自实测表，不是当前时间）。
-  if (a) out.acp = { argv: a.argv.slice(), protocol: ACP_PROTOCOL, verified: '2026-12-14' }
-  return out
-}
+  export function providerTransports(id) {
+    const out = { exec: { protocol: EXEC_PROTOCOL } }
+    const a = getAcpAdapter(id)
+    // verified 是「这条声明经真实握手验证」的证据日期（来自实测表，不是当前时间）。
+    //
+    // ⚠ 必须透传 bin / adapter / source —— 适配器型（claude / codex / pi）的
+    // argv 为空，可执行文件本身就是适配器。只给 argv 会让调用方不知道该 spawn 什么
+    // （实测：providerTransports('codex').acp.bin 曾是 undefined）。
+    if (a) {
+      out.acp = { protocol: ACP_PROTOCOL, argv: a.argv.slice() }
+      if (a.bin) out.acp.bin = a.bin
+      if (a.binEnv) out.acp.binEnv = a.binEnv
+      if (a.adapter) out.acp.adapter = a.adapter
+      // 有 verified 日期才算「已握手」；没有就如实标 docs 依据
+      if (a.verified) {
+        out.acp.verified = a.verified
+        out.acp.source = 'verified'
+      } else {
+        out.acp.verified = null
+        out.acp.source = 'docs'
+      }
+      if (a.capabilities) out.acp.capabilities = a.capabilities
+    }
+    return out
+  }
 
 /**
  * 双形态探测：providers/<id>/dsh.mjs 存在 → 'dual'（adapter + dsh 双文件），

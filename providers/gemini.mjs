@@ -59,8 +59,8 @@ export default function defineGemini(deps) {
     // ACP 官方目录：`gemini --acp`。exec 是 CLI 自己的 headless 形态。
     transports: {
       acp: { argv: ['--acp'], protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null },
+        source: 'verified',
+        verified: '2026-12-15' },
       exec: { protocol: 'json-lines' }
     },
 

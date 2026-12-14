@@ -23,6 +23,7 @@ export const ACP_ADAPTERS = Object.freeze({
     binEnv: 'OPENCODE_BIN',
     fallbackBin: 'opencode2',
     argv: ['acp'],
+    verified: '2026-12-14',
     capabilities: Object.freeze({
       loadSession: true,
       sessionCapabilities: Object.freeze(['list', 'resume', 'fork', 'delete', 'close', 'additionalDirectories']),
@@ -34,6 +35,7 @@ export const ACP_ADAPTERS = Object.freeze({
     binEnv: null,
     fallbackBin: null,
     argv: ['acp'],
+    verified: '2026-12-14',
     capabilities: Object.freeze({
       loadSession: true,
       sessionCapabilities: Object.freeze(['resume', 'close', 'load', 'list', 'additionalDirectories', 'fork']),
@@ -45,6 +47,7 @@ export const ACP_ADAPTERS = Object.freeze({
     binEnv: null,
     fallbackBin: null,
     argv: ['acp'],
+    verified: '2026-12-14',
     capabilities: Object.freeze({
       loadSession: true,
       sessionCapabilities: Object.freeze(['fork', 'list', 'resume']),
@@ -56,6 +59,7 @@ export const ACP_ADAPTERS = Object.freeze({
     binEnv: null,
     fallbackBin: null,
     argv: ['--acp'],
+    verified: '2026-12-14',
     capabilities: Object.freeze({
       loadSession: true,
       sessionCapabilities: Object.freeze([]),
@@ -67,6 +71,7 @@ export const ACP_ADAPTERS = Object.freeze({
       binEnv: null,
       fallbackBin: null,
       argv: ['--acp'],
+    verified: '2026-12-14',
       capabilities: Object.freeze({
         loadSession: true,
         // 2026-12-14 用 scripts/verify-acp-live.mjs 真实握手复测：
@@ -76,11 +81,132 @@ export const ACP_ADAPTERS = Object.freeze({
         sessionCapabilities: Object.freeze(['list', 'resume']),
         promptCapabilities: Object.freeze(['image', 'audio', 'embeddedContext'])
       })
-    }
+    },
+  kimi: {
+    bin: 'kimi',
+    binEnv: 'KIMI_BIN',
+    fallbackBin: null,
+    argv: ['acp'],
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze(['list']),
+      promptCapabilities: Object.freeze(['image'])
+    })
+  },
+  copilot: {
+    bin: 'copilot',
+    binEnv: 'COPILOT_BIN',
+    fallbackBin: null,
+    argv: ['--acp', '--stdio'],
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze([]),
+      promptCapabilities: Object.freeze([])
+    })
+  },
+  cursor: {
+    bin: 'cursor-agent',
+    binEnv: 'CURSOR_BIN',
+    fallbackBin: null,
+    argv: ['--acp'],
+    verified: null,
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze([]),
+      promptCapabilities: Object.freeze([])
+    })
+  },
+  qoder: {
+    bin: 'qodercli',
+    binEnv: 'QODER_BIN',
+    fallbackBin: null,
+    argv: ['--acp'],
+    verified: null,
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze([]),
+      promptCapabilities: Object.freeze([])
+    })
+  },
+  gemini: {
+    bin: 'gemini',
+    binEnv: 'GEMINI_BIN',
+    fallbackBin: null,
+    argv: ['--acp'],
+    // 2026-12-15 实测握手通过（认证完成后 ACP 正常响应）。
+    // 注意：首次使用需交互认证，未认证时 --acp 不响应 initialize —— 这不算「不支持 ACP」，
+    // 是前置条件未满足。
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze([]),
+      promptCapabilities: Object.freeze([])
+    })
+  },
+  claude: {
+    bin: 'claude-agent-acp',
+    binEnv: 'CLAUDE_AGENT_ACP_BIN',
+    fallbackBin: null,
+    argv: [],
+    adapter: '@zed-industries/claude-agent-acp',
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze(['fork', 'list', 'resume', 'close']),
+      promptCapabilities: Object.freeze(['image', 'embeddedContext'])
+    })
+  },
+  codex: {
+    bin: 'codex-acp',
+    binEnv: 'CODEX_ACP_BIN',
+    fallbackBin: null,
+    argv: [],
+    adapter: '@agentclientprotocol/codex-acp',
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze(['resume', 'list', 'close', 'delete', 'fork', 'options', 'title', 'additionalDirectories', 'systemPrompt']),
+      promptCapabilities: Object.freeze(['embeddedContext', 'image'])
+    })
+  },
+  pi: {
+    bin: 'pi-acp',
+    binEnv: 'PI_ACP_BIN',
+    fallbackBin: null,
+    argv: [],
+    adapter: 'pi-acp',
+    verified: '2026-12-15',
+    capabilities: Object.freeze({
+      loadSession: true,
+      sessionCapabilities: Object.freeze(['list', 'close', 'delete']),
+      promptCapabilities: Object.freeze(['image', 'audio', 'embeddedContext'])
+    })
+  }
 })
 
 /** 已声明 ACP 的 id（含尚未进 PROVIDER_IDS 的 qwen —— 实测过就如实声明）。 */
 export const ACP_CAPABLE_IDS = Object.freeze(Object.keys(ACP_ADAPTERS))
+
+/**
+ * **已跑过真实 ACP 握手**的 provider（verified 有日期）。
+ *
+ * 与 ACP_CAPABLE_IDS 的区别：
+ *   ACP_CAPABLE_IDS  —— 声明了 ACP 的所有家（含依据官方目录、尚未握手的）
+ *   ACP_VERIFIED_IDS —— 只在真机上 initialize 成功过的
+ *
+ * 为什么必须分开：把「照文档写的」和「实测过的」混成一个列表，
+ * 任何基于它的判断（比如「这家肯定能用 ACP」）都会变成猜测。
+ */
+export const ACP_VERIFIED_IDS = Object.freeze(
+  Object.keys(ACP_ADAPTERS).filter((id) => !!ACP_ADAPTERS[id].verified)
+)
+
+/** 声明了 ACP 但**尚未握手验证**的（依据官方目录 / 厂商文档）。 */
+export const ACP_UNVERIFIED_IDS = Object.freeze(
+  Object.keys(ACP_ADAPTERS).filter((id) => !ACP_ADAPTERS[id].verified)
+)
 
 /** 取 adapter 声明；未声明返回 null（调用方据此显式回落 exec，不许猜）。 */
 export function getAcpAdapter(id) {

@@ -58,8 +58,8 @@ export default function defineKimi(deps) {
     // ACP 官方目录：`kimi acp`（子命令形式，不是 --acp 旗标）。
     transports: {
       acp: { argv: ['acp'], protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null },
+        source: 'verified',
+        verified: '2026-12-15' },
       exec: { protocol: 'json-lines' }
     },
 

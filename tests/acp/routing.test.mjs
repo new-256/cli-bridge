@@ -2,12 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { ACP_ADAPTERS, ACP_CAPABLE_IDS, acpCapabilities, acpLaunchSpec } from '../../providers/acp/adapter.mjs'
+import { ACP_ADAPTERS, ACP_CAPABLE_IDS, ACP_VERIFIED_IDS, acpCapabilities, acpLaunchSpec } from '../../providers/acp/adapter.mjs'
 import { selectTransport, describeTransport, withTransportChoice, EXEC_PROTOCOL } from '../../providers/acp/routing.mjs'
 import { PROVIDER_IDS } from '../../providers/registry.mjs'
 
-test('五家实测能力表逐字锁定（不是齐平假设）', () => {
-  assert.deepEqual(ACP_CAPABLE_IDS.slice(), ['opencode', 'agy', 'mimo', 'codebuddy', 'qwen'])
+test('已握手的十一家实测能力表逐字锁定（不是齐平假设）', () => {
+  assert.deepEqual(ACP_VERIFIED_IDS.slice(), ['opencode', 'agy', 'mimo', 'codebuddy', 'qwen', 'kimi', 'copilot', 'gemini', 'claude', 'codex', 'pi'])
     assert.deepEqual(acpCapabilities('codebuddy').sessionCapabilities, [])
     // qwen 早前被误记为 []：当时探针没走 .cmd 垫片，起不来子进程所以拿不到能力。
     // 2026-12-14 用 scripts/verify-acp-live.mjs（via=shim-to-node）真实握手复测，
@@ -19,20 +19,33 @@ test('五家实测能力表逐字锁定（不是齐平假设）', () => {
   assert.ok(acpCapabilities('qwen').promptCapabilities.includes('audio'))
   assert.ok(!acpCapabilities('opencode').promptCapabilities.includes('audio'))
   for (const id of ACP_CAPABLE_IDS) assert.equal(acpCapabilities(id).loadSession, true)
-  assert.equal(acpCapabilities('codex'), null)
+    // codex 2026-12-15 起走 codex-acp 适配器，已有 ACP 能力（实测握手通过）
+    assert.ok(acpCapabilities('codex'), 'codex 应有 ACP 能力')
+    assert.equal(acpCapabilities('codex').loadSession, true)
 })
 
-test('启动方式：opencode/agy/mimo 用 acp 子命令；codebuddy/qwen 用 --acp', () => {
+test('启动方式：各家 acp 的 argv 与二进制形态一致', () => {
   assert.deepEqual(acpLaunchSpec('opencode').argv, ['acp'])
   assert.deepEqual(acpLaunchSpec('agy').argv, ['acp'])
   assert.deepEqual(acpLaunchSpec('mimo').argv, ['acp'])
-  assert.deepEqual(acpLaunchSpec('codebuddy').argv, ['--acp'])
-  assert.deepEqual(acpLaunchSpec('qwen').argv, ['--acp'])
-  assert.equal(acpLaunchSpec('codex'), null)
-  assert.equal(acpLaunchSpec('opencode', { env: { OPENCODE_BIN: 'X:/custom/opencode.exe' } }).bin, 'X:/custom/opencode.exe')
-})
+    assert.deepEqual(acpLaunchSpec('codebuddy').argv, ['--acp'])
+    assert.deepEqual(acpLaunchSpec('qwen').argv, ['--acp'])
+    // codex 2026-12-15 起走 codex-acp 适配器：bin 是适配器、argv 为空
+    assert.equal(acpLaunchSpec('codex').bin, 'codex-acp')
+    assert.deepEqual(acpLaunchSpec('codex').argv, [])
+    // 适配器型同理：claude / pi
+    assert.equal(acpLaunchSpec('claude').bin, 'claude-agent-acp')
+    assert.deepEqual(acpLaunchSpec('claude').argv, [])
+    assert.equal(acpLaunchSpec('pi').bin, 'pi-acp')
+    assert.deepEqual(acpLaunchSpec('pi').argv, [])
+    // 未验证的三家仍然声明了 acp（只是 verified=null）
+    assert.ok(acpLaunchSpec('gemini'), 'gemini 应声明 acp')
+    assert.ok(acpLaunchSpec('cursor'), 'cursor 应声明 acp')
+    assert.ok(acpLaunchSpec('qoder'), 'qoder 应声明 acp')
+    assert.equal(acpLaunchSpec('opencode', { env: { OPENCODE_BIN: 'X:/custom/opencode.exe' } }).bin, 'X:/custom/opencode.exe')
+  })
 
-test('已声明 ACP 的五家默认走 acp，诊断文本逐字符合契约', () => {
+  test('已声明 ACP 的各家默认走 acp，诊断文本逐字符合契约', () => {
   for (const id of ACP_CAPABLE_IDS) {
     const d = selectTransport(id)
     assert.equal(d.transport, 'acp', id)
@@ -103,8 +116,14 @@ test('withTransportChoice：可选字段挂载，旧 descriptor 字段不被覆�
   assert.deepEqual(kept.transports.acp, { argv: ['custom'], protocol: 'mine' })
   assert.equal(kept.transports.exec.protocol, 'json-lines')
 
-  const fallback = withTransportChoice({ id: 'codex' }, 'codex')
-  assert.equal(fallback.transports.acp, undefined)
-  assert.equal(fallback.transportChoice.transport, 'exec')
-  assert.match(fallback.transportDiagnostic, /^transport: exec \(reason: /)
+    // codex 2026-12-15 起走 codex-acp 适配器，已握手验证 → 现在选 acp 而不是回落 exec。
+    // 真正没有 ACP 的家用 minimax 验证回落路径。
+    const codexTr = withTransportChoice({ id: 'codex' }, 'codex')
+    assert.ok(codexTr.transports.acp, 'codex 应有 acp 声明')
+    assert.equal(codexTr.transportChoice.transport, 'acp')
+
+    const fallback = withTransportChoice({ id: 'minimax' }, 'minimax')
+    assert.equal(fallback.transports.acp, undefined)
+    assert.equal(fallback.transportChoice.transport, 'exec')
+    assert.match(fallback.transportDiagnostic, /^transport: exec \(reason: /)
 })

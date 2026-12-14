@@ -994,12 +994,21 @@ function defineProvider (deps = {}) {
     // 当时的依据只有 claude --help，没查官方目录 —— 教训记入 docs/PORTING-INTEL.md。
     transports: {
       acp: {
-        argv: ['--acp'],
+        // ⚠ 关键：ACP 由**独立适配器**提供，不是原 CLI 加旗标。
+        // 原 CLI 加 --acp 实测失败（报 unknown option / unexpected argument）。
+        // 所以 bin 是适配器名，argv 为空。
+        bin: 'claude-agent-acp',
+        argv: [],
         protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null,
         adapter: 'claude-agent-acp',
-        adapterPackage: '@zed-industries/claude-agent-acp'
+        adapterPackage: '@zed-industries/claude-agent-acp',
+        source: 'verified',
+        verified: '2026-12-15',
+        capabilities: {
+          loadSession: true,
+          sessionCapabilities: ['fork', 'list', 'resume', 'close'],
+          promptCapabilities: ['image', 'embeddedContext']
+        }
       },
       exec: { protocol: 'json-lines' }
     },

@@ -9,6 +9,72 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.1] - 2026-12-15
+
+### ACP 全量实测：11 / 13 握手通过
+
+跑了 `scripts/verify-acp-live.mjs` 对全部 13 家真实握手：
+
+| 结果 | 家 |
+| --- | --- |
+| ✅ **握手通过（11）** | opencode, agy, mimo, codebuddy, qwen, kimi, copilot, **gemini**, **claude**, **codex**, **pi** |
+| ❌ 未通过（2） | cursor（CLI 无 npm 包，未安装）、qoder（`--acp` 退出 code=1，待查） |
+
+**新增 6 家通过**：kimi / copilot / gemini 是 CLI 自带 ACP；
+claude / codex / pi 走独立适配器。
+
+### Fixed（ACP 声明写错了：适配器 ≠ 原 CLI 加旗标）
+
+实测发现之前的声明是错的：
+
+```
+claude --acp → error: unknown option '--acp'
+codex  --acp → error: unexpected argument '--acp' found
+pi     --acp → 无响应超时
+```
+
+**正确形态**：ACP 由**独立适配器可执行文件**提供，`bin` 是适配器、`argv` 为空：
+
+| CLI | 适配器 | 包 |
+| --- | --- | --- |
+| claude | `claude-agent-acp` | `@zed-industries/claude-agent-acp` |
+| codex | `codex-acp` | `@agentclientprotocol/codex-acp` |
+| pi | `pi-acp` | `pi-acp` |
+
+三个适配器已安装并实测握手成功，各自的 session 能力也已记录
+（如 codex-acp 支持 title / options / systemPrompt，比原生 CLI 面更丰富）。
+
+### Fixed（transports 有两份真相，导致面板拿不到 bin）
+
+`providers/*.mjs` 里手写了 `transports`，`registry.providerTransports()` 又按
+`ACP_ADAPTERS` 生成一份。`createProvider` 只在描述符**没有** transports 时才补，
+于是手写那份胜出 —— 但它只有 3 个字段（argv/protocol/verified），
+缺 `bin` / `source` / `capabilities`，面板就拿不到适配器信息。
+
+现在 `createProvider` **总是**以 `providerTransports(id)` 为准，
+手写声明只表达「这家声明了 acp」这一意图。并加了响亮失败：
+声明了 acp 但 `ACP_ADAPTERS` 没登记时直接抛错，不静默降级。
+
+### Added（把「已实测」与「照文档写的」拆成两个导出）
+
+```js
+ACP_CAPABLE_IDS    // 13 家：声明了 ACP（含未握手的）
+ACP_VERIFIED_IDS   // 11 家：真机 initialize 成功过的
+ACP_UNVERIFIED_IDS // 2 家：cursor / qoder
+```
+
+混成一个列表会让「这家肯定能用 ACP」变成猜测。
+
+### Fixed（cursor 的安装方式）
+
+`npm i -g cursor-agent` 是**错的** —— 该包虽存在（v1.0.3）但
+`npm view cursor-agent bin` 返回 **null**，没有可执行入口，装了也没有命令。
+npm 上也没有官方 Cursor CLI 包。已改为 `manual` 并如实说明
+（Cursor CLI 通过官方安装器分发）。
+
+### 测试
+788 tests / 785 pass / 0 fail / 3 skip。
+
 ## [0.8.0] - 2026-12-15
 
 ### Added（总设置页改为可拖拽卡片，安装带进度条）

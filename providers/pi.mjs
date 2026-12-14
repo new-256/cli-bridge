@@ -85,9 +85,23 @@ export default function definePi(deps) {
     //   2. 但 pi 有社区适配器 `pi-acp`（ACP 官方目录收录），它把 pi 包装成 ACP server。
     // 所以 ACP 能力来自适配器，不是 pi 二进制本身 —— adapter 字段标明这一点。
     transports: {
-      acp: { argv: [], protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null, adapter: 'pi-acp', adapterPackage: 'pi-acp' },
+      acp: {
+        // ⚠ 关键：ACP 由**独立适配器**提供，不是原 CLI 加旗标。
+        // 原 CLI 加 --acp 实测失败（报 unknown option / unexpected argument）。
+        // 所以 bin 是适配器名，argv 为空。
+        bin: 'pi-acp',
+        argv: [],
+        protocol: 'acp-json-rpc',
+        adapter: 'pi-acp',
+        adapterPackage: 'pi-acp',
+        source: 'verified',
+        verified: '2026-12-15',
+        capabilities: {
+          loadSession: true,
+          sessionCapabilities: ['list', 'close', 'delete'],
+          promptCapabilities: ['image', 'audio', 'embeddedContext']
+        }
+      },
       exec: { protocol: 'json-lines' }
     },
 

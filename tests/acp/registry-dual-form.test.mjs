@@ -63,15 +63,23 @@ test('七家全部可创建；transports 是可选附加字段，28 字段契约
   assert.deepEqual(Object.keys(providerMeta('opencode')), ['id', 'label', 'presetId', 'defaultBackend'])
 })
 
-test('providerTransports：ACP 声明只给已实测五家；codex 等只有 exec', () => {
-  const acp = providerTransports('opencode')
-  assert.equal(acp.acp.protocol, 'acp-json-rpc')
-  assert.deepEqual(acp.acp.argv, ['acp'])
-  assert.equal(acp.exec.protocol, 'json-lines')
-  const execOnly = providerTransports('codex')
-  assert.equal(execOnly.acp, undefined)
-  assert.equal(execOnly.exec.protocol, 'json-lines')
+  test('providerTransports：ACP 声明与实测能力表一致（10 家握手通过）', () => {
+    const acp = providerTransports('opencode')
+    assert.equal(acp.acp.protocol, 'acp-json-rpc')
+    assert.deepEqual(acp.acp.argv, ['acp'])
+    assert.equal(acp.exec.protocol, 'json-lines')
+    // codex 2026-12-15 起走 codex-acp 适配器（实测握手通过）
+    const codexTr = providerTransports('codex')
+    assert.ok(codexTr.acp, 'codex 应有 acp 声明')
+    assert.equal(codexTr.acp.bin, 'codex-acp')
+    assert.deepEqual(codexTr.acp.argv, [])
+    assert.equal(codexTr.exec.protocol, 'json-lines')
+    // 确实没有 ACP 的：minimax / dsh / zcode / trae
+    for (const id of ['minimax', 'dsh', 'zcode', 'trae']) {
+      const t = providerTransports(id)
+      assert.equal(t.acp, undefined, id + ': 不应有 acp 声明')
+    }
   // 返回值是副本：调用方改了不能污染全局声明
-  acp.acp.argv.push('bad')
-  assert.deepEqual(providerTransports('opencode').acp.argv, ['acp'])
-})
+    acp.acp.argv.push('bad')
+    assert.deepEqual(providerTransports('opencode').acp.argv, ['acp'])
+  })

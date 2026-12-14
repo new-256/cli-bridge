@@ -953,12 +953,21 @@ function defineProvider (deps = {}) {
     // codex-acp 是 ACP 官方组织自己维护的适配器，把 Codex CLI 包装成 ACP server。
     transports: {
       acp: {
-        argv: ['--acp'],
+        // ⚠ 关键：ACP 由**独立适配器**提供，不是原 CLI 加旗标。
+        // 原 CLI 加 --acp 实测失败（报 unknown option / unexpected argument）。
+        // 所以 bin 是适配器名，argv 为空。
+        bin: 'codex-acp',
+        argv: [],
         protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null,
         adapter: 'codex-acp',
-        adapterPackage: '@agentclientprotocol/codex-acp'
+        adapterPackage: '@agentclientprotocol/codex-acp',
+        source: 'verified',
+        verified: '2026-12-15',
+        capabilities: {
+          loadSession: true,
+          sessionCapabilities: ['resume', 'list', 'close', 'delete', 'fork', 'options', 'title', 'additionalDirectories', 'systemPrompt'],
+          promptCapabilities: ['embeddedContext', 'image']
+        }
       },
       exec: { protocol: 'json-lines' }
     },

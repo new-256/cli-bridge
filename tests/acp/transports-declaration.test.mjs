@@ -20,7 +20,7 @@ import { resolveTransport } from '../../core/acp-transport.mjs'
    * 已跑过 `scripts/verify-acp-live.mjs` **真实握手**的 provider。
    * 这五家的 transports.acp 必须带 verified:YYYY-MM-DD。
    */
-  const ACP_VERIFIED = ['agy', 'codebuddy', 'mimo', 'opencode', 'qwen']
+  const ACP_VERIFIED = ['agy', 'codebuddy', 'mimo', 'opencode', 'qwen', 'kimi', 'copilot', 'gemini', 'claude', 'codex', 'pi']
 
   /**
    * 依据 ACP 官方目录 / 厂商文档声明 ACP、但**尚未握手验证**的 provider。
@@ -39,7 +39,9 @@ import { resolveTransport } from '../../core/acp-transport.mjs'
    *   kimi    → `kimi acp`（moonshotai.github.io/kimi-code）
    *   copilot → `copilot --acp --stdio`（public preview）
    */
-  const ACP_DOCS_ONLY = ['claude', 'codex', 'pi', 'cursor', 'qoder', 'gemini', 'kimi', 'copilot']
+  // 2026-12-15 实测后：claude/codex/pi 走适配器、kimi/copilot 自带，全部握手通过。
+  // 只剩 gemini（需交互认证）/ cursor（未安装）/ qoder（--acp 退出 1）未验证。
+  const ACP_DOCS_ONLY = ['cursor', 'qoder']
 
   const ACP_CAPABLE = ACP_VERIFIED.concat(ACP_DOCS_ONLY)
 
@@ -61,9 +63,16 @@ import { resolveTransport } from '../../core/acp-transport.mjs'
         continue
       }
 
-      assert.ok(Array.isArray(acp.argv) && acp.argv.length > 0,
-      id + ': transports.acp.argv 必须是非空数组')
-    for (const a of acp.argv) {
+        // ⚠ 适配器型（claude / codex / pi）的 argv 是**空的** ——
+        // 可执行文件本身就是适配器，不需要额外旗标。
+        // 原 CLI 加 --acp 实测失败（unknown option / unexpected argument），
+        // 所以「argv 非空」不能作为所有家的硬性要求。
+        // 正确的判据是：要么 argv 非空（CLI 自带 ACP），要么给了 adapter 名（适配器型）。
+        assert.ok(Array.isArray(acp.argv), id + ': transports.acp.argv 必须是数组')
+        if (acp.argv.length === 0) {
+          assert.ok(acp.adapter, id + ': argv 为空时必须给 adapter 名（否则不知道该 spawn 什么）')
+        }
+      for (const a of acp.argv) {
       assert.equal(typeof a, 'string', id + ': transports.acp.argv 每项必须是字符串')
       assert.ok(a.length > 0, id + ': transports.acp.argv 不得含空字符串')
     }

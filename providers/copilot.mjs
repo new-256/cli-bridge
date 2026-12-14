@@ -59,8 +59,8 @@ export default function defineCopilot(deps) {
     // ACP 官方目录：`copilot --acp --stdio`。两个旗标都要（public preview）。
     transports: {
       acp: { argv: ['--acp', '--stdio'], protocol: 'acp-json-rpc',
-        source: 'docs',
-        verified: null },
+        source: 'verified',
+        verified: '2026-12-15' },
       exec: { protocol: 'json-lines' }
     },
 

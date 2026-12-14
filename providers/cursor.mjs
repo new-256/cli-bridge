@@ -110,11 +110,22 @@ export default function defineCursor(deps) {
     // 一键安装声明（core/install-kit.mjs 消费）。
     // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
     install: {
-      kind: 'npm',
-      package: 'cursor-agent',
-      bin: 'cursor-agent',
-      note: "Cursor Agent CLI。"
-    },
+        // ⚠ 事实修正（2026-12-15 实测）：
+        //
+        //   npm i -g cursor-agent 是**错的** —— 那个包虽然存在（v1.0.3），
+        //   但 `npm view cursor-agent bin` 返回 **null**，它根本没有可执行入口，
+        //   装了也不会出现 cursor-agent 命令。
+        //
+        //   npm 上也没有官方 Cursor CLI 包（@cursor/cli、@anysphere/cursor-cli
+        //   等全部 NOT FOUND）。Cursor CLI 通过官方安装器分发，不是 npm 包。
+        //
+        // 所以声明 manual：面板显示安装说明，而不是给一条必然失败的 npm 命令。
+        // 给一条装不上的命令比明说「要手动装」更糟。
+        kind: 'manual',
+        bin: 'cursor-agent',
+        note: "Cursor CLI 通过官方安装器分发，**不是 npm 包**（npm 上的 cursor-agent 没有 bin 入口）。"
+          + "请在 cursor.com/cli 下载安装器。装好后本桥会自动探测（~/.local/bin/cursor-agent 或 PATH）。"
+      },
     settings: {
       keys: ['binPath', 'defaultModel', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', backupModels: '' }),

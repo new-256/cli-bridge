@@ -57,11 +57,17 @@ test('未声明 binEnv 时行为不变（纯增量，不破坏既有 provider）
   assert.equal(r.command, 'agy', '没有 binEnv 时不得读取任何环境变量')
 })
 
-test('真实 adapter 声明：五家的 binEnv 与 argv 自洽', async () => {
-  const { ACP_ADAPTERS } = await import('../../providers/acp/adapter.mjs')
-  for (const [id, spec] of Object.entries(ACP_ADAPTERS)) {
-    assert.ok(typeof spec.bin === 'string' && spec.bin.length > 0, id + ': bin 必须非空')
-    assert.ok(Array.isArray(spec.argv) && spec.argv.length > 0, id + ': argv 必须非空')
+  test('真实 adapter 声明：各家的 binEnv 与 argv 自洽（适配器型 argv 可为空）', async () => {
+    const { ACP_ADAPTERS } = await import('../../providers/acp/adapter.mjs')
+    for (const [id, spec] of Object.entries(ACP_ADAPTERS)) {
+      assert.ok(typeof spec.bin === 'string' && spec.bin.length > 0, id + ': bin 必须非空')
+      // ⚠ 适配器型（claude / codex / pi）的 argv 是**空的**：
+      // 可执行文件本身就是适配器，不需要额外旗标。原 CLI 加 --acp 实测失败。
+      // 正确判据：argv 必须是数组；为空时必须有 adapter 名。
+      assert.ok(Array.isArray(spec.argv), id + ': argv 必须是数组')
+      if (spec.argv.length === 0) {
+        assert.ok(spec.adapter, id + ': argv 为空时必须给 adapter 名')
+      }
     // binEnv 要么是 null，要么是非空字符串/数组 —— 不允许「声明了但为空」。
     if (spec.binEnv !== null && spec.binEnv !== undefined) {
       const list = Array.isArray(spec.binEnv) ? spec.binEnv : [spec.binEnv]
