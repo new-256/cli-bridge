@@ -35,7 +35,7 @@ import * as minimaxMcp from './providers/minimax.mjs'
 import * as qwenMcp from './providers/qwen.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.2.19'
+const SERVER_VERSION = '0.3.0'
 const PROTOCOL = '2024-11-05'
 
 const PROVIDERS = [agyMcp, codebuddyMcp, mimoMcp, opencodeMcp, claudeMcp, codexMcp, minimaxMcp, qwenMcp]

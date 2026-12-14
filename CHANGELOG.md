@@ -9,6 +9,57 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.3.0] - 2026-12-14
+
+### Added（架构分层 · ACP · 声明式脚手架 · 第八家 CLI）
+
+这是一次结构性版本，三件事一起落地。详见 `docs/ARCHITECTURE-LAYERS.md`。
+
+#### 1. ACP 传输层（新能力）
+- `core/acp-transport.mjs`：零依赖的 JSON-RPC 2.0 over stdio 客户端（帧切分、id 配对、
+  通知分发、超时、子进程生命周期、优雅关闭）。宿主能力全部可注入，测试用假子进程即可覆盖。
+- `providers/acp/{adapter,routing}.mjs`：五家的启动方式与**实测**能力表 + 唯一选路原语。
+- **选路显式**：回落 exec 时必带 `reason`，诊断输出形如
+  `transport: exec (reason: claude 不支持 ACP)`。禁止静默降级。
+- 实测支持（`scripts/verify-acp-live.mjs` 真实握手，五家 exit=0）：
+
+  | CLI | 启动方式 | sessionCapabilities |
+  | --- | --- | --- |
+  | opencode | `opencode-cli acp` | additionalDirectories, close, delete, fork, list, resume |
+  | agy | `agy acp` | resume, close, load, list, additionalDirectories, fork |
+  | mimo | `mimo acp` | fork, list, resume |
+  | codebuddy | `codebuddy --acp` | （空） |
+  | qwen | `qwen --acp` | list, resume |
+  | codex / claude | — | 不支持 ACP |
+
+#### 2. 声明式脚手架（降低新增成本）
+- `providers/_scaffold/provider-kit.mjs`：provider 只声明差异，样板由 kit 提供。
+- 实测：手写 opencode 564 行 / minimax 436 行 → 框架版 **118 行**。
+- 核心风险是静默生成假 provider，故**只做响亮失败**：缺必填声明抛错并点名字段；
+  provider 想覆盖公共 schema 抛错而非静默遮蔽。
+
+#### 3. 第八家：Qwen Code（qwen）
+- descriptor + preset（`qwen-first`）+ MCP 工具面 + registry + exports 全量接入。
+- 真机端到端验证通过（配置第三方 API 后）：`qwen_run` 返回结果并回传 `session_id`；
+  `qwen_continue` 带 sessionId 精确续接（实测答出前文数字）；`qwen_status` 正常。
+
+### Fixed（qwen 真机测试暴露的四个缺陷）
+1. **tools/call 返回 `[object Object]`**：MCP 服务器对 `provider.call` 的返回值做
+   `String()`，契约是纯字符串；qwen 返回了对象。已改为字符串。
+2. **`qwen_status` 抛 `engine.snapshot is not a function`**：正确 API 是 `statusSnapshot()`。
+3. **会话续接静默失效**：qwen 默认不落盘聊天记录，`--continue`/`--resume` 无历史可续，
+   模型表现得像全新对话。现默认传 `--chat-recording`。
+4. **`--continue` 用错了机制**：它接「最近一次会话」，连续调用会接到**无关会话**并把上下文串掉
+   （实测）。改用 `--resume <sessionId>` 精确续接；裸 `--continue` 的结果带 `sessionWarning`。
+
+### Changed
+- `PROVIDER_IDS` 增至八家（qwen 追加末尾，既有顺序不变）。
+- 面板无需改动：字段由后端 meta 驱动，`settings.mjs` 自动从 `PROVIDER_IDS` 派生。
+
+### 测试
+720 tests / 719 pass / 0 fail / 1 skip。新增 `tests/acp/`（43）、`tests/scaffold/`（13）、
+`tests/qwen/`（12）。
+
 ## [0.2.19] - 2026-12-14
 
 ### Fixed（面板在真实宿主里挤坏）
