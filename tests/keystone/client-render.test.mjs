@@ -130,6 +130,62 @@ function renderLoaded(tab) {
   }
 }
 
+/**
+ * 渲染一份「某家已启用但描述符不可用（present:false）」的视图。
+ * 用于验证：不可用的 CLI 仍然显示并标为不可用，而不是静默消失。
+ */
+function renderAbsent() {
+  const { api } = loadClient()
+  const comp = grabSettingsComponent(api)
+  assert.ok(comp, 'settings.section component must register')
+
+  const absentView = {
+    fileName: 'cli-bridge-settings.json',
+    updatedAt: 1,
+    providers: {
+      agy: { present: true, persisted: true, values: {}, secrets: {}, meta: { fields: [] }, diagnosis: '' },
+      // 关键：ghost 已启用，但描述符不可用 → 必须显示为「不可用」
+      ghost: { present: false }
+    },
+    scheduling: {
+      enabled: ['agy', 'ghost'],
+      priority: ['agy', 'ghost'],
+      order: ['agy', 'ghost'],
+      all: ['agy', 'ghost'],
+      labels: { agy: 'AGY', ghost: 'GHOST' }
+    }
+  }
+
+  const SEQ = [
+    absentView,
+    { agy: {} },
+    {},
+    null,
+    false,
+    { ord: ['agy', 'ghost'], enabled: ['agy', 'ghost'] },
+    'global'
+  ]
+  let idx = 0
+  const realUseState = React.useState
+  React.useState = function (init) {
+    const v = idx < SEQ.length ? SEQ[idx] : init
+    idx++
+    return [v, function () {}]
+  }
+  React.useEffect = function () {}
+  React.useCallback = function (fn) { return fn }
+  React.useSyncExternalStore = function () { return '\u0000unknown' }
+  Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true, writable: true })
+  globalThis.fetch = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(absentView) })
+
+  try {
+    idx = 0
+    return renderToStaticMarkup(React.createElement(comp))
+  } finally {
+    React.useState = realUseState
+  }
+}
+
 test('client.js factory 可执行，CSS 注入含 v2 结构类', { skip: SKIP }, () => {
   const { api, registered, styleTags } = loadClient()
   assert.equal(registered.id, '@luchenglong/cli-bridge', 'load id byte-identical (red line 4)')
@@ -151,11 +207,13 @@ test('SettingsPanel 已加载态真渲染不抛错，且 v2 结构齐全', { ski
   assert.ok(html.includes('AGY'), 'rail lists AGY')
   assert.ok(html.includes('OpenCode'), 'rail lists OpenCode')
   assert.ok(html.includes('#1'), 'rail shows priority rank')
-  // 行为变更（0.3.1）：rail 现在列出**所有** provider，包括没有设置视图的。
-  // 原先「没有视图就不列」的做法让用户无法区分「没装」「加载失败」「被隐藏」——
-  // 三种情况都以「这一行不见了」呈现，是最难排查的一类表现。
-  // 现在一律列出，用 clbv-item-absent + 「不可用」文案区分（见下方专门用例）。
-  assert.ok(html.includes('Codex'), 'providers without a settings view are still listed')
+  // 行为（0.3.2，用户明确要求）：rail **只列已启用的 CLI**；未勾选的不显示。
+  // 但要区分两种「不显示」：
+  //   ① 未启用（用户没勾）        → 按要求隐藏，Codex 在夹具里就是这种。
+  //   ② 描述符不可用（没装/加载失败）→ 不是用户的选择，仍要显示并标不可用，
+  //      否则会「莫名消失」、无法排查。见下方专门用例。
+  assert.ok(!html.includes('Codex'), 'disabled CLIs are hidden from the rail')
+  assert.ok(html.includes('AGY'), 'enabled CLIs remain visible')
   // 右栏：选中 provider 的偏好卡 + 三形态矩阵
   assert.ok(html.includes('备用模型'), 'selected provider fields rendered')
   assert.ok(html.includes('三形态生效面'), 'matrix card rendered')
@@ -178,28 +236,33 @@ test('rail 副标题只陈述已配置事实（不伪造运行状态）', { skip
   assert.ok(!html.includes('clbv-dot-ok'), 'no fake status dot in the settings rail')
 })
 
-test('描述符不可用的 CLI 仍然列出，不整条消失', { skip: SKIP }, () => {
-  // 真机问题：曾经 rail 里写 `if (!hasView) continue;`，于是「描述符构造失败 /
-  // 没有 settings」的 CLI 从 chip 条上**整条消失**。用户看到的是「这个 CLI 不见了」，
-  // 无法区分「没装」「装坏了」「被隐藏」—— 三种情况都不该靠消失来表达。
-  //
-  // 测试夹具里 codex 在 scheduling.all 里但 providers.codex 缺失，正是这个场景。
+test('未勾选的 CLI 不在 rail 上显示（用户要求）', { skip: SKIP }, () => {
+  // 用户明确要求：「我没勾选的就不显示」。
+  // 夹具里 enabled = [agy, opencode]，所以 codex（在 all 里但未启用）必须不出现。
   const html = renderLoaded('global')
-  assert.ok(html.includes('CODEX') || html.includes('Codex'),
-    'descriptor-unavailable CLI must still appear in the rail')
-  assert.ok(html.includes('clbv-item-absent'),
-    'unavailable entries carry the absent modifier so they read differently from merely disabled')
-  assert.ok(html.includes('不可用') || html.includes('unavailable'),
-    'unavailable state is stated, not implied by absence')
+  assert.ok(!html.includes('Codex'), 'disabled CLI is not rendered in the rail')
+  assert.ok(html.includes('AGY'), 'enabled CLI is rendered')
+  assert.ok(html.includes('OpenCode'), 'enabled CLI is rendered')
 })
 
-test('点开不可用的 CLI 得到说明卡，不是空白', { skip: SKIP }, () => {
-  // 曾经 ProviderSettingsCard 在 !view.present 时 `return null` → 用户点进去看到空白，
-  // 只能猜是不是坏了。
-  const html = renderLoaded('codex')
-  assert.ok(html.includes('clbs-card'), 'an explanatory card is rendered')
-  assert.ok(html.includes('不可用') || html.includes('unavailable'), 'the card states why it is empty')
-  assert.ok(!html.includes('clbs-note">') || true, 'no crash rendering the placeholder')
+test('调度卡默认只列已启用，未启用的收在折叠入口后（不堵死启用路径）', { skip: SKIP }, () => {
+  // 关键权衡：调度卡是**唯一**的启用入口。若把未启用项彻底删掉，
+  // 用户想启用一家从没勾过的 CLI 就无处可点 —— 视觉干净了但功能被堵死。
+  // 所以收起 + 一个可展开的「显示未启用的 N 家…」。
+  const html = renderLoaded('global')
+  assert.ok(html.includes('显示未启用的'), 'a toggle exists to reveal disabled CLIs')
+  // 收起态下未启用项不渲染
+  assert.ok(!html.includes('Codex'), 'disabled rows are collapsed by default')
+})
+
+test('描述符不可用的 CLI 仍显示为「不可用」，不静默消失', { skip: SKIP }, () => {
+  // 与「未启用」区分：不可用不是用户的选择，隐藏会让它莫名消失、无法排查。
+  // 用一份 present:false 的视图单独验证。
+  const html = renderAbsent()
+  assert.ok(html.includes('clbv-item-absent'),
+    'unavailable entries carry the absent modifier')
+  assert.ok(html.includes('不可用') || html.includes('unavailable'),
+    'unavailable state is stated, not implied by absence')
 })
 
 // ── 视觉验收回归（真浏览器截图时发现的两个真实缺陷）────────────────────────────

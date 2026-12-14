@@ -110,6 +110,10 @@ window.__ModuleLoader__.load({
       // 描述符不可用的 CLI：仍然列出（不隐藏），但用虚线边框 + 降透明表达
       // 「它在调度表里，但当前无法配置」。与「未启用」（灰态实线）区分开。
       ".clbv-item-absent{border-style:dashed;opacity:.55}",
+      // 「显示未启用的 N 家…」：把未启用项收在折叠后面，既保持界面只列已启用，
+      // 又保留唯一的启用入口（不堵死功能）。
+      ".clbs-disp-more{margin-top:8px;width:100%;padding:6px 8px;border-radius:6px;border:1px dashed var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;font-family:inherit;cursor:pointer;text-align:left}",
+      ".clbs-disp-more:hover{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}",
       ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -407,6 +411,14 @@ window.__ModuleLoader__.load({
       const supported = props.supported !== false;
       const anyEnabled = enabled.length > 0;
       const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
+      // 未启用的 CLI 默认**收起**，只留一个可展开的入口。
+      //
+      // 为什么不是直接删掉：这张卡是**唯一**的启用入口。全藏起来的话，
+      // 用户想启用一家没勾过的 CLI 就无处可点 —— 视觉干净了，功能被堵死。
+      // 收起 + 一行「还有 N 家未启用」既满足「没勾的不显示」，又保留可操作性。
+      const [showOff, setShowOff] = react.useState(false);
+      const offCount = ord.filter(function (id) { return enabled.indexOf(id) < 0; }).length;
+      const visible = showOff ? ord : ord.filter(function (id) { return enabled.indexOf(id) >= 0; });
       const rankOf = {};
       // 展示序 = ord 全量；序号徽标只对启用项计数。
       let n = 0;
@@ -420,8 +432,11 @@ window.__ModuleLoader__.load({
           : react.createElement("div", { className: "clbs-msg clbs-msg-err", style: { marginBottom: "8px" } },
               zh ? "当前运行的宿主尚不支持调度（本面板为新版本）：请重启 DSH 后重新打开设置再修改启用/优先级。"
                  : "The running host does not support scheduling yet; restart DSH before changing this card."),
-        ord.map(function (id, idx) {
+        visible.map(function (id) {
           const on = enabled.indexOf(id) >= 0;
+          // ↑↓ 要按**全量 ord** 的下标移动，而不是可见列表的下标，
+          // 否则收起状态下移动会算错位置。
+          const idx = ord.indexOf(id);
           return react.createElement("div", { key: id, className: "clbs-disp-row" + (on ? "" : " clbs-disp-off") },
             react.createElement("label", { className: "clbs-check" },
               react.createElement("input", { type: "checkbox", checked: on, disabled: !supported, onChange: function () { toggle(id); } })),
@@ -433,6 +448,13 @@ window.__ModuleLoader__.load({
               react.createElement("button", { className: "clbs-disp-btn", type: "button", disabled: idx === 0 || !supported, onClick: function () { move(idx, -1); }, title: zh ? "上移（提高优先级）" : "up" }, "\u2191"),
               react.createElement("button", { className: "clbs-disp-btn", type: "button", disabled: idx === ord.length - 1 || !supported, onClick: function () { move(idx, 1); }, title: zh ? "下移（降低优先级）" : "down" }, "\u2193")));
         }),
+        offCount > 0 ? react.createElement("button", {
+          className: "clbs-disp-more", type: "button",
+          onClick: function () { setShowOff(!showOff); },
+          title: zh ? "展开后可勾选启用" : "expand to enable"
+        }, showOff
+          ? (zh ? "收起未启用的 " + offCount + " 家" : "hide " + offCount + " disabled")
+          : (zh ? "显示未启用的 " + offCount + " 家…" : "show " + offCount + " disabled…")) : null,
         !anyEnabled ? react.createElement("div", { className: "clbs-msg clbs-msg-err", style: { marginTop: "8px" } },
           zh ? "⚠ 全部禁用：三形态都不会注册任何 CLI 工具。" : "All disabled: no CLI tools will be registered.") : null);
     }
@@ -677,10 +699,14 @@ window.__ModuleLoader__.load({
       for (const meta of orderedMeta) {
         const on = disp.enabled.indexOf(meta.id) >= 0;
         const hasView = !!(view.providers && view.providers[meta.id] && view.providers[meta.id].present);
-        // 曾经这里写的是 `if (!hasView) continue;` —— 结果是「描述符构造失败 / 无 settings」
-        // 的 CLI 从 chip 条上**整条消失**。用户看到的现象是「这个 CLI 不见了」，
-        // 无法区分「没装」「装坏了」「被隐藏」。三种情况都不该靠消失来表达。
-        // 现在一律显示，用 disabled 态 + 明确的不可用提示区分原因。
+        // 按用户要求：**未勾选的 CLI 不在 chip 条上显示**。
+        //
+        // 两件事要分清，规则不同：
+        //   ① 未启用（用户没勾选）        → 用户明确要求隐藏，隐藏。
+        //   ② 已启用但描述符不可用        → 不是用户的选择，隐藏会「莫名消失」无法排查，
+        //      所以**仍然显示**并标为不可用（clbv-item-absent）。
+        // 判据只看 `on`：没勾选就跳过；勾了但不可用则保留并标记。
+        if (!on) continue;
         const fm = form[meta.id] || {};
         // 副标题只陈述**已配置**的事实（模型名/后端），不伪造运行状态 —— 实时灯在标题栏，
         // 这里画假绿点会与真实状态冲突（历史事故：陈旧状态把灯画错颜色）。
