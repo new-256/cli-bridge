@@ -9,6 +9,28 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.3.1] - 2026-12-14
+
+### Fixed（面板把 CLI 藏起来）
+- **描述符不可用的 CLI 不再从 chip 条上整条消失**。原先 rail 里写的是
+  `if (!hasView) continue;`，于是「可执行文件没装」或「provider 模块加载失败」的 CLI
+  会直接从列表里消失。用户看到的现象是「这个 CLI 不见了」，**无法区分
+  「没装」「装坏了」「被隐藏」**—— 三种情况都以同一种方式呈现，是最难排查的一类表现。
+  现在一律列出，用虚线边框 + 降透明（`clbv-item-absent`）+ 副标题「不可用」区分，
+  tooltip 说明原因，并保留它在调度表里的位置。
+- **点开不可用的 CLI 得到说明卡，而不是空白**。原先 `ProviderSettingsCard` 在
+  `!view.present` 时直接 `return null`，用户点进去看到一片空白，只能猜是不是坏了。
+  现在给一张明确的卡：说明「描述符当前不可用（未安装或加载失败）」以及「装上后重载即可」。
+
+### 说明
+这是**行为变更**：旧测试里有一条断言写的是「providers without a settings view are not
+listed」，正是被修掉的旧行为，已一并更新并注明原因。
+
+> 归因澄清：本次排查确认八家 provider 的 `present` 全为 true，所以「未勾选」本身
+> **不会**让 CLI 消失（未勾选是灰态实线，正常显示）。真正会导致消失的是
+> `present: false`（描述符不可用）。两者视觉上现在已能区分：灰实线 = 未启用，
+> 虚线圈 + 「不可用」= 描述符不可用。
+
 ## [0.3.0] - 2026-12-14
 
 ### Added（架构分层 · ACP · 声明式脚手架 · 第八家 CLI）

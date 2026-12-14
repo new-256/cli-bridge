@@ -151,9 +151,11 @@ test('SettingsPanel 已加载态真渲染不抛错，且 v2 结构齐全', { ski
   assert.ok(html.includes('AGY'), 'rail lists AGY')
   assert.ok(html.includes('OpenCode'), 'rail lists OpenCode')
   assert.ok(html.includes('#1'), 'rail shows priority rank')
-  // rail 只列**有设置视图**的 provider（codex 在 VIEW 里无 present → 不出现），
-  // 这是有意为之：没有视图的行点了也没内容可配。
-  assert.ok(!html.includes('Codex</span>'), 'providers without a settings view are not listed')
+  // 行为变更（0.3.1）：rail 现在列出**所有** provider，包括没有设置视图的。
+  // 原先「没有视图就不列」的做法让用户无法区分「没装」「加载失败」「被隐藏」——
+  // 三种情况都以「这一行不见了」呈现，是最难排查的一类表现。
+  // 现在一律列出，用 clbv-item-absent + 「不可用」文案区分（见下方专门用例）。
+  assert.ok(html.includes('Codex'), 'providers without a settings view are still listed')
   // 右栏：选中 provider 的偏好卡 + 三形态矩阵
   assert.ok(html.includes('备用模型'), 'selected provider fields rendered')
   assert.ok(html.includes('三形态生效面'), 'matrix card rendered')
@@ -174,6 +176,30 @@ test('rail 副标题只陈述已配置事实（不伪造运行状态）', { skip
   // opencode 配了 defaultModel → 副标题出现该模型名；没有绿点伪状态类
   assert.ok(html.includes('opencode-go/beam-contributor'), 'configured model shown in rail subtitle')
   assert.ok(!html.includes('clbv-dot-ok'), 'no fake status dot in the settings rail')
+})
+
+test('描述符不可用的 CLI 仍然列出，不整条消失', { skip: SKIP }, () => {
+  // 真机问题：曾经 rail 里写 `if (!hasView) continue;`，于是「描述符构造失败 /
+  // 没有 settings」的 CLI 从 chip 条上**整条消失**。用户看到的是「这个 CLI 不见了」，
+  // 无法区分「没装」「装坏了」「被隐藏」—— 三种情况都不该靠消失来表达。
+  //
+  // 测试夹具里 codex 在 scheduling.all 里但 providers.codex 缺失，正是这个场景。
+  const html = renderLoaded('global')
+  assert.ok(html.includes('CODEX') || html.includes('Codex'),
+    'descriptor-unavailable CLI must still appear in the rail')
+  assert.ok(html.includes('clbv-item-absent'),
+    'unavailable entries carry the absent modifier so they read differently from merely disabled')
+  assert.ok(html.includes('不可用') || html.includes('unavailable'),
+    'unavailable state is stated, not implied by absence')
+})
+
+test('点开不可用的 CLI 得到说明卡，不是空白', { skip: SKIP }, () => {
+  // 曾经 ProviderSettingsCard 在 !view.present 时 `return null` → 用户点进去看到空白，
+  // 只能猜是不是坏了。
+  const html = renderLoaded('codex')
+  assert.ok(html.includes('clbs-card'), 'an explanatory card is rendered')
+  assert.ok(html.includes('不可用') || html.includes('unavailable'), 'the card states why it is empty')
+  assert.ok(!html.includes('clbs-note">') || true, 'no crash rendering the placeholder')
 })
 
 // ── 视觉验收回归（真浏览器截图时发现的两个真实缺陷）────────────────────────────

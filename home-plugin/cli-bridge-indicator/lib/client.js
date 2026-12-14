@@ -107,6 +107,9 @@ window.__ModuleLoader__.load({
       ".clbv-p{color:var(--dsw-alias-state-warn-primary);font-family:Consolas,Menlo,monospace}",
       ".clbv-n{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-family:Consolas,Menlo,monospace}",
       ".clbv-item-sel{outline:1px solid var(--dsw-alias-border-brand,var(--dsw-static-blue-500,#3b82f6));outline-offset:-1px}",
+      // 描述符不可用的 CLI：仍然列出（不隐藏），但用虚线边框 + 降透明表达
+      // 「它在调度表里，但当前无法配置」。与「未启用」（灰态实线）区分开。
+      ".clbv-item-absent{border-style:dashed;opacity:.55}",
       ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -446,9 +449,25 @@ window.__ModuleLoader__.load({
     }
 
     function ProviderSettingsCard(props) {
-      const meta = props.meta, view = props.view, form = props.form, setField = props.setField, clears = props.clears, setClear = props.setClear;
-      if (!view || !view.present) return null;
-      const fields = (view.meta && Array.isArray(view.meta.fields)) ? view.meta.fields : [];
+        const meta = props.meta, view = props.view, form = props.form, setField = props.setField, clears = props.clears, setClear = props.setClear;
+        // 描述符不可用时**不要** return null —— 那会让点进来的用户看到一片空白，
+        // 只能猜「是不是坏了」。给一张明确的不可用卡，说明原因与可做的事。
+        if (!view || !view.present) {
+          const zh0 = props.zh;
+          return react.createElement("div", { className: "clbs-card clbs-card-off" },
+            react.createElement("div", { className: "clbs-card-hrow" },
+              react.createElement("span", { className: "clbs-card-t" }, meta.label),
+              react.createElement("span", { className: "clbs-chip clbs-chip-off" }, zh0 ? "不可用" : "unavailable")),
+            react.createElement("div", { className: "clbs-note clbs-note-open" },
+              zh0
+                ? "该 CLI 的描述符当前不可用（可执行文件未安装，或 provider 模块加载失败）。" +
+                  "调度表里仍保留它的位置，但这里没有可配置的字段。" +
+                  "装上该 CLI 后重载本面板即可出现配置项。"
+                : "This CLI's descriptor is unavailable (binary not installed, or the provider module failed to load). " +
+                  "Its scheduling slot is kept, but there are no settings to edit here. " +
+                  "Install the CLI and reload this panel to get its fields."));
+        }
+        const fields = (view.meta && Array.isArray(view.meta.fields)) ? view.meta.fields : [];
       // 卡片头状态条：调度启用/禁用 + 优先级名次（来自调度视图，与调度卡同源，两处永远一致）。
       const chip = props.on ? react.createElement("span", { className: "clbs-chip clbs-chip-on" }, props.zh ? "启用" : "on")
         : react.createElement("span", { className: "clbs-chip clbs-chip-off" }, props.zh ? "未启用" : "off");
@@ -658,7 +677,10 @@ window.__ModuleLoader__.load({
       for (const meta of orderedMeta) {
         const on = disp.enabled.indexOf(meta.id) >= 0;
         const hasView = !!(view.providers && view.providers[meta.id] && view.providers[meta.id].present);
-        if (!hasView) continue;
+        // 曾经这里写的是 `if (!hasView) continue;` —— 结果是「描述符构造失败 / 无 settings」
+        // 的 CLI 从 chip 条上**整条消失**。用户看到的现象是「这个 CLI 不见了」，
+        // 无法区分「没装」「装坏了」「被隐藏」。三种情况都不该靠消失来表达。
+        // 现在一律显示，用 disabled 态 + 明确的不可用提示区分原因。
         const fm = form[meta.id] || {};
         // 副标题只陈述**已配置**的事实（模型名/后端），不伪造运行状态 —— 实时灯在标题栏，
         // 这里画假绿点会与真实状态冲突（历史事故：陈旧状态把灯画错颜色）。
@@ -668,9 +690,15 @@ window.__ModuleLoader__.load({
         if (fm.backupModels) subBits.push((zh ? "备 " : "bak ") + String(fm.backupModels).split(",").filter(Boolean).length);
         tabs.push(react.createElement("div", {
           key: meta.id,
-          className: "clbv-item" + (on ? " clbv-item-on" : " clbv-item-off") + (tab === meta.id ? " clbv-item-sel" : ""),
+          className: "clbv-item" + (on ? " clbv-item-on" : " clbv-item-off")
+            + (hasView ? "" : " clbv-item-absent")
+            + (tab === meta.id ? " clbv-item-sel" : ""),
           role: "button", tabIndex: 0,
-          title: (on ? (zh ? "已启用" : "enabled") : zh ? "未启用" : "disabled") + (on && rankOf[meta.id] ? " · " + (zh ? "优先级" : "priority") + " #" + rankOf[meta.id] : ""),
+          title: !hasView
+            ? (zh ? "该 CLI 的描述符不可用（未安装或加载失败）：无法在此配置，但调度位仍保留"
+                : "This CLI's descriptor is unavailable (not installed or failed to load); scheduling slot is kept")
+            : ((on ? (zh ? "已启用" : "enabled") : zh ? "未启用" : "disabled")
+              + (on && rankOf[meta.id] ? " · " + (zh ? "优先级" : "priority") + " #" + rankOf[meta.id] : "")),
           onClick: function () { setTab(meta.id); }
         },
           react.createElement("span", {
@@ -680,7 +708,9 @@ window.__ModuleLoader__.load({
           }),
           react.createElement("span", { className: "clbv-mid" },
             react.createElement("span", { className: "clbv-name" }, (dispLabels && dispLabels[meta.id]) || meta.label),
-            react.createElement("span", { className: "clbv-sub" }, subBits.length ? subBits.join(" · ") : (zh ? "未配置模型" : "no model"))),
+            react.createElement("span", { className: "clbv-sub" },
+              !hasView ? (zh ? "不可用" : "unavailable")
+                : (subBits.length ? subBits.join(" · ") : (zh ? "未配置模型" : "no model")))),
           on && rankOf[meta.id]
             ? react.createElement("span", { className: "clbv-rank" }, "#" + rankOf[meta.id])
             : react.createElement("span", { className: "clbv-rank clbv-rank-off" }, "\u2014")));
