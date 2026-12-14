@@ -114,6 +114,16 @@ window.__ModuleLoader__.load({
       // 又保留唯一的启用入口（不堵死功能）。
       ".clbs-disp-more{margin-top:8px;width:100%;padding:6px 8px;border-radius:6px;border:1px dashed var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;font-family:inherit;cursor:pointer;text-align:left}",
       ".clbs-disp-more:hover{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}",
+      // 多选下拉（备用模型）：用 checkbox 列表而非 <select multiple>，
+      // 因为 Windows 上原生多选要按住 Ctrl，用户经常误操作成单选。
+      ".clbs-ms{display:flex;flex-direction:column;gap:2px;max-height:180px;overflow-y:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:6px}",
+      ".clbs-ms-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:4px;font-size:12px;cursor:pointer;color:var(--dsw-alias-label-secondary)}",
+      ".clbs-ms-row:hover{background:var(--dsw-alias-bg-l2)}",
+      ".clbs-ms-on{color:var(--dsw-alias-label-primary);font-weight:600}",
+      ".clbs-ms-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".clbs-ms-empty{padding:8px;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));text-align:center}",
+      ".clbs-ms-orphan{margin-top:4px;padding-top:4px;border-top:1px dashed var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-secondary))}",
+      ".clbs-ms-count{margin-top:4px;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));overflow:hidden;text-overflow:ellipsis}",
       ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -394,6 +404,46 @@ window.__ModuleLoader__.load({
           react.createElement("label", { className: "clbs-check" },
             react.createElement("input", { type: "checkbox", checked: !!props.wantClear, onChange: function (e) { props.onClear(e.target.checked); } }),
             "清除已保存的值"),
+          f.note ? react.createElement(Note, { text: f.note }) : null);
+      }
+      // ── 多选下拉（备用模型用）───────────────────────────────────────────────
+      //
+      // 值仍是**逗号分隔字符串**（后端 codebuddyNormalizeBackupModels / normalizeBackupModels
+      // 都按这个格式解析），UI 层做「勾选 ↔ 字符串」的换算，这样不必改存储格式、
+      // 也不必改旧配置文件兼容性。
+      //
+      // 为什么不做成原生 <select multiple>：Windows 上它要求按住 Ctrl 才能多选，
+      // 用户经常误操作成单选。用 checkbox 列表更直观，也更容易看出已选了几项。
+      if (f.type === "multiselect") {
+        const opts = fetched || (Array.isArray(f.options) ? f.options : []);
+        const cur = String(val || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+        const toggle = function (v) {
+          const set = cur.slice();
+          const i = set.indexOf(v);
+          if (i >= 0) set.splice(i, 1); else set.push(v);
+          onChange(set.join(","));
+        };
+        const known = {};
+        for (const o of opts) known[String(o.value)] = true;
+        // 已选但不在当前选项里的值（旧配置 / 手输过的 id）也要显示，否则用户
+        // 看不到自己配过什么，一保存就被静默丢掉。
+        const orphans = cur.filter(function (v) { return !known[v]; });
+        return react.createElement("div", { className: "clbs-ctl" },
+          react.createElement("div", { className: "clbs-ms" },
+            opts.length === 0
+              ? react.createElement("div", { className: "clbs-ms-empty" }, "还没有可选项 —— 先点下方「拉取可用模型」。")
+              : opts.map(function (o) {
+                const on = cur.indexOf(String(o.value)) >= 0;
+                return react.createElement("label", { key: o.value, className: "clbs-ms-row" + (on ? " clbs-ms-on" : "") },
+                  react.createElement("input", { type: "checkbox", checked: on, onChange: function () { toggle(String(o.value)); } }),
+                  react.createElement("span", { className: "clbs-ms-label" }, o.label || o.value));
+              }),
+            orphans.length
+              ? react.createElement("div", { className: "clbs-ms-orphan" },
+                "已选但不在当前清单里：" + orphans.join(", ") + "（保存后仍会保留）")
+              : null),
+          react.createElement("div", { className: "clbs-ms-count" }, "已选 " + cur.length + " 项" + (cur.length ? "：" + cur.join(", ") : "")),
+          f.refresh ? react.createElement(RefreshRow, { provider: props.providerId, label: f.refresh.label, onOptions: setFetched }) : null,
           f.note ? react.createElement(Note, { text: f.note }) : null);
       }
       return react.createElement("div", { className: "clbs-ctl" },

@@ -328,9 +328,10 @@ export default function defineProvider(deps = {}) {
               note: '对应 --permission。无头模式下 "ask" 会被 CLI 直接拒绝，故不提供；默认 full 与其余六家的免确认档一致。'
             },
             {
-              key: 'backupModels', label: '备用模型', type: 'text',
+              key: 'backupModels', label: '备用模型', type: 'multiselect',
               placeholder: '例如 MiniMax-M3.1-Flash, MiniMax-M3.1-Flash#thinking（逗号或换行分隔）',
-              note: '仅作**手动**备选清单：minimax_run 失败（额度/模型下线/账号问题）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」和 minimax_models 的实时结果为准。'
+              refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：minimax_run 失败（额度/模型下线/账号问题）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」和 minimax_models 的实时结果为准。'
             }
           ]
         }

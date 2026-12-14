@@ -549,9 +549,10 @@ export function codexLocalModelHint(env) {
  */
 export function codexBackupModelsField() {
   return {
-    key: 'backupModels', label: '备用模型', type: 'text',
+    key: 'backupModels', label: '备用模型', type: 'multiselect',
     placeholder: '例如 gpt-6.1-sol, gpt-5.6-sol（逗号或换行分隔）',
-    note: '仅作**手动**备选清单：codex_run 失败（模型不被端点接受/地区限制/额度耗尽）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。拉取只认服务端权威清单（source=live）；~/.codex/models.json 与 model_catalog_json 是本地目录，不代表服务端可用，可先用 codex_models source=catalog 查看后再手填。'
+    refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：codex_run 失败（模型不被端点接受/地区限制/额度耗尽）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。拉取只认服务端权威清单（source=live）；~/.codex/models.json 与 model_catalog_json 是本地目录，不代表服务端可用，可先用 codex_models source=catalog 查看后再手填。'
   }
 }
 

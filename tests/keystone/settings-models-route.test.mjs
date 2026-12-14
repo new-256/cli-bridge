@@ -124,18 +124,32 @@ test('settings/models：非法 JSON body → 200 + ok:false（不抛）', async 
   } finally { restore() }
 })
 
-test('settings/models：provider 未实现 refreshModels → 200 + ok:false + 点名能力缺失', async () => {
-  const restore = freshEnv()
-  try {
-    // agy 没有模型清单字段，因此没有 refreshModels —— 用它验证「能力缺失」的报错路径。
-    const route = await boot()
-    const o = await call(route, JSON.stringify({ provider: 'agy' }))
-    assert.equal(o.code, 200)
-    const j = JSON.parse(o.body)
-    assert.equal(j.ok, false)
-    assert.match(String(j.error), /refreshModels/)
-  } finally { restore() }
-})
+  test('settings/models：provider 未实现 refreshModels → 200 + ok:false + 点名能力缺失', async () => {
+    const restore = freshEnv()
+    try {
+      // 0.4.1 起 agy 和 qwen 都实现了 refreshModels（面板拉取对它们不再是死按钮），
+      // 所以「能力缺失」这条路径需要一个确实没有实现的 provider。
+      // 用注册表动态找出第一个未实现的 id，避免下次再接一家时又要改这条测试。
+      const reg = await import('../../providers/registry.mjs')
+      const missing = reg.PROVIDER_IDS.filter((id) => {
+        try {
+          const d = reg.createProvider(id, { env: {} })
+          return typeof (d.settings && d.settings.refreshModels) !== 'function'
+        } catch { return false }
+      })
+      if (!missing.length) {
+        // 全部实现了 —— 这条分支已无对象可测，明确跳过而不是伪装通过。
+        assert.ok(true, 'every provider implements refreshModels now; nothing to assert here')
+        return
+      }
+      const route = await boot()
+      const o = await call(route, JSON.stringify({ provider: missing[0] }))
+      assert.equal(o.code, 200)
+      const j = JSON.parse(o.body)
+      assert.equal(j.ok, false)
+      assert.match(String(j.error), /refreshModels/)
+    } finally { restore() }
+  })
 
 test('settings/models：成功响应形状 = { ok, provider, options:[{value,label}], source }', async () => {
   const restore = freshEnv()

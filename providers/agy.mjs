@@ -10,6 +10,9 @@
 //    process 只经 deps 注入或 typeof 守卫读取；宿主能力全部走 deps/attach(hostOpts)。
 //  - 只允许 import '../core/bridge-kit.mjs'。
 import { createStatusEngine, createRunner, clampInt, isLimited } from '../core/bridge-kit.mjs'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join as joinPath } from 'node:path'
 
 // subprocess stdio 预算（与 bridge-kit createRunner 内部 stdio 一致；quota 脚本用）。
 const STDIO = {
@@ -107,9 +110,21 @@ export default function defineProvider(deps = {}) {
   // 脚本定位（契约 §8 + Lead 定案 4）：CLI_BRIDGE_AGY_QUOTA > AGY_QUOTA_SCRIPT（旧兼容）
   // > deps.quotaScript（preset/MCP 宿主注入）。定位不到或无 spawn 能力 = 静默跳过门禁
   // （旧语义的宽容降级）。
-  function quotaScriptPath() {
-    return env.CLI_BRIDGE_AGY_QUOTA || env.AGY_QUOTA_SCRIPT || deps.quotaScript || null
-  }
+    function quotaScriptPath() {
+      const explicit = env.CLI_BRIDGE_AGY_QUOTA || env.AGY_QUOTA_SCRIPT || deps.quotaScript
+      if (explicit) return explicit
+      // 自动定位包内的 bin/agy-quota.mjs。
+      //
+      // 之前只认显式注入，导致「面板点拉取可用模型」永远失败：面板路由虽然注入了
+      // nodeChild，但没有（也不该）知道 quota 脚本的路径。脚本是本包自带的，
+      // 从本文件位置向上找一级 bin/ 即可，不需要任何外部配置。
+      try {
+        const here = fileURLToPath(new URL('.', import.meta.url))
+        const cand = joinPath(here, '..', 'bin', 'agy-quota.mjs')
+        if (existsSync(cand)) return cand
+      } catch (e) { /* 无 fs/url 能力时静默跳过，回落到 null */ }
+      return null
+    }
   function quotaCapable() {
     return !!quotaScriptPath() && !!(deps.nodeChild || (host && host.subprocess))
   }
@@ -369,17 +384,81 @@ export default function defineProvider(deps = {}) {
       meta: () => ({
         titleSuffix: 'AGY',
         fields: [{
-          key: 'backupModels', label: '备用模型', type: 'text',
+          key: 'backupModels', label: '备用模型', type: 'multiselect',
           placeholder: '例如 gemini-3.8-flash, gemini-2.5-pro（逗号或换行分隔，留空=无）',
-          note: '仅作**手动**备选清单：agy_run 失败时由你或智能体显式把 model 参数改成其中一个再重试；本桥绝不自动切换模型、绝不自动重试。agy 以 agy_quota 返回的可用池为准，这里填的 id 不做实时校验。'
+          refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：agy_run 失败时由你或智能体显式把 model 参数改成其中一个再重试；本桥绝不自动切换模型、绝不自动重试。agy 以 agy_quota 返回的可用池为准，这里填的 id 不做实时校验。'
         }]
       }),
-      diagnose(s) {
-        const b = normalizeBackupModels(s && s.backupModels)
-        const n = b ? b.split(',').filter(Boolean).length : 0
-        return 'backup models: ' + (n ? n + ' 个（手动可选，不自动切换）' : '(未设置)')
-      }
-    },
+        diagnose(s) {
+          const b = normalizeBackupModels(s && s.backupModels)
+          const n = b ? b.split(',').filter(Boolean).length : 0
+          return 'backup models: ' + (n ? n + ' 个（手动可选，不自动切换）' : '(未设置)')
+        },
+        /**
+         * 拉取可用模型（面板「拉取可用模型」按钮）。
+         *
+         * 数据源 = 已有的 agy quota 脚本（bin/agy-quota.mjs）。它通过 Antigravity OAuth
+         * 拿到**本账号真实可用的模型池**，比任何静态表都权威 —— 这正是 agy 一直缺的那一步：
+         * 之前只有 backupModels 手输框，用户不知道能填什么。
+         *
+         * 失败一律 ok:false + 可操作错误，绝不返回空列表冒充成功（红线 §7）。
+         */
+        async refreshModels() {
+          const path = quotaScriptPath()
+          if (!path) {
+            return {
+              ok: false, ids: [], source: 'agy-quota',
+              error: '找不到 agy 额度脚本（bin/agy-quota.mjs）。它随本包一起发布；' +
+                '若你是从源码运行，请确认 bin/ 目录完整，或用 CLI_BRIDGE_AGY_QUOTA 指定路径。'
+            }
+          }
+          let res
+          try {
+            res = await execQuotaScript()
+          } catch (e) {
+            return { ok: false, ids: [], source: 'agy-quota', error: '额度脚本执行异常：' + String(e && e.message || e) }
+          }
+          if (!res || !res.ok) {
+            return {
+              ok: false, ids: [], source: 'agy-quota',
+              error: '未能从 agy 额度接口取到模型池：' + String((res && res.error) || 'unknown') +
+                '。常见原因：Antigravity 未登录（先在终端运行 agy 完成 OAuth）、凭据过期或网络不通。'
+            }
+          }
+          const models = Array.isArray(res.models) ? res.models : []
+          if (!models.length) {
+            return {
+              ok: false, ids: [], source: 'agy-quota',
+              error: 'agy 额度接口返回了 0 个模型（tier=' + String(res.tier || '?') + '）。' +
+                '这通常意味着账号没有可用模型池，而不是桥的问题。'
+            }
+          }
+          // 排序：可用（recommended）优先，其余按名字；id 去重。
+          const seen = new Set()
+          const ids = []
+          const labels = {}
+          const sorted = models.slice().sort((a, b) => {
+            const ra = a && a.recommended ? 0 : 1
+            const rb = b && b.recommended ? 0 : 1
+            if (ra !== rb) return ra - rb
+            return String((a && a.name) || '').localeCompare(String((b && b.name) || ''))
+          })
+          for (const m of sorted) {
+            const id = String((m && m.name) || '').trim()
+            if (!id || seen.has(id)) continue
+            seen.add(id)
+            ids.push(id)
+            // 标签带上人类可读名与剩余额度，方便在长列表里挑选。
+            const disp = String((m && m.displayName) || '').trim()
+            const pct = Number(m && m.percentage)
+            const bits = [disp && disp !== id ? disp : '', Number.isFinite(pct) ? pct + '%' : '']
+              .filter(Boolean)
+            labels[id] = bits.length ? id + ' · ' + bits.join(' · ') : id
+          }
+          return { ok: true, ids, labels, source: 'agy-quota' }
+        }
+      },
 
     mcp: { version: '0.2.2' }
   }

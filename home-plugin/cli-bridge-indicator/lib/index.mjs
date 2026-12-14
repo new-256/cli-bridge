@@ -426,7 +426,14 @@ export function apply(ctx) {
               return
             }
             let d = null
-            try { d = createProvider(provider, { env: process.env, process }) } catch (e) {
+            // 注入 nodeChild：refreshModels 需要真的 spawn CLI 子进程去拉模型
+            // （agy 走额度脚本、codebuddy 走无效模型探测、opencode 走 models 子命令）。
+            // 只给 process 会让这些实现报「no spawn capability」—— 面板上表现为
+            // 「点了拉取但永远拿不到」，而原因藏在一层依赖注入里。
+            try {
+              const nodeChild = await import('node:child_process')
+              d = createProvider(provider, { env: process.env, process, nodeChild })
+            } catch (e) {
               jsonRes(res, 200, { ok: false, provider: provider, error: 'provider load failed: ' + String(e && e.message || e) }); return
             }
             const fn = d && d.settings && d.settings.refreshModels

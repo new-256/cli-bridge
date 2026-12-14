@@ -15,6 +15,8 @@
 // 但**未配置 auth**，所以 run 路径未做端到端验证；ACP 路径已验证握手。
 import { defineProvider } from './_scaffold/provider-kit.mjs'
 import { createStatusEngine, createRunner } from '../core/bridge-kit.mjs'
+import { readFileSync } from 'node:fs'
+import { join as joinPath } from 'node:path'
 
 const STREAM_JSON = 'stream-json'
 
@@ -142,18 +144,110 @@ export default function defineQwen(deps) {
     },
 
     settings: {
-      keys: [
-        { key: 'defaultModel', label: '默认模型', type: 'string', placeholder: '留空 = 由 qwen 自身配置决定' },
-        { key: 'authType', label: 'auth-type', type: 'string', placeholder: '留空 = 用 qwen 已保存的登录态' },
-        {
-          key: 'backupModels',
-          label: '备用模型',
-          type: 'string',
-          placeholder: '例如 qwen-max、qwen-coder-plus（逗号或换行分隔）',
-          note: '仅作**手动**备选清单：qwen_run 失败（地区限制/线路故障/模型下线）时，' +
-            '由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。'
+      // keys = 值字段名清单（归一/持久化用）；meta() = 面板渲染用的字段描述。
+      // 两者分开是因为：keys 决定「存什么」，meta 决定「怎么显示」。
+      // 之前这里只给了 keys（而且把完整字段描述塞进了 keys），面板拿不到 meta()
+      // 就渲染不出任何字段 —— 这就是 qwen 一直「拉不到模型」的根本原因：
+      // 不是拉取逻辑坏了，是那个按钮压根没被渲染出来。
+      keys: ['defaultModel', 'authType', 'backupModels'],
+      defaults: () => ({ defaultModel: '', authType: '', backupModels: '' }),
+      normalize(raw) {
+        const s = raw && typeof raw === 'object' ? raw : {}
+        const str = (v) => (typeof v === 'string' ? v.trim() : '')
+        return {
+          defaultModel: str(s.defaultModel),
+          authType: str(s.authType),
+          backupModels: str(s.backupModels)
         }
-      ]
+      },
+      meta: () => ({
+        titleSuffix: 'Qwen',
+        fields: [
+          {
+            key: 'defaultModel', label: '默认模型', type: 'select', allowCustom: true,
+            placeholder: '留空 = 由 qwen 自身配置决定',
+            options: [],
+            refresh: { label: '拉取可用模型' },
+            note: '点「拉取可用模型」从 ~/.qwen/settings.json 的 modelProviders 读取本机已配置的模型；' +
+              '也可直接手输模型 id。'
+          },
+          {
+            key: 'authType', label: 'auth-type', type: 'text',
+            placeholder: '留空 = 用 qwen 已保存的登录态',
+            note: 'qwen 的 --auth-type 参数。留空时使用 qwen 自己保存的登录态；' +
+              '若 run 报「No auth type is selected」，在这里填上（或先在终端运行 qwen 完成登录）。'
+          },
+          {
+            key: 'backupModels', label: '备用模型', type: 'multiselect',
+            placeholder: '从「拉取可用模型」里勾选',
+            options: [],
+            refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：qwen_run 失败（地区限制/线路故障/模型下线）时，' +
+              '由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。'
+          }
+        ]
+      }),
+        /**
+       * 拉取可用模型（面板「拉取可用模型」按钮）。
+       *
+       * 数据源 = qwen 自己的 `~/.qwen/settings.json` 里的 `modelProviders`。
+       * 这是**本机真实可用的清单**：qwen 没有 `models` 子命令（`qwen models` 会把
+       * models 当成提示词执行，实测），它把用户配置的 provider/model 全部记在这个文件里，
+       * 每组是一个 provider 面（openai 自定义 API / qwen-subscription 订阅 / …）。
+       *
+       * ⚠ 不要读 `~/.qwen/model-registry.json`：那是 models.dev 的全网模型目录
+       * （285 项，含大量本账号根本没有的模型），拿它当可用清单是伪造。
+       */
+      refreshModels(settings, envOverride) {
+        const e = envOverride || process.env
+        // 配置文件位置：QWEN_SETTINGS_FILE 可覆盖（测试夹具），否则 ~/.qwen/settings.json
+        const home = e.USERPROFILE || e.HOME || ''
+        const file = e.QWEN_SETTINGS_FILE || (home ? joinPath(home, '.qwen', 'settings.json') : '')
+        if (!file) {
+          return { ok: false, ids: [], source: 'qwen-settings', error: '无法定位 qwen 设置文件（USERPROFILE/HOME 都不可用）' }
+        }
+        let raw
+        try {
+          raw = readFileSync(file, 'utf8')
+        } catch (err) {
+          return {
+            ok: false, ids: [], source: 'qwen-settings',
+            error: '读不到 qwen 设置文件 ' + file + '：' + String(err && err.message || err) +
+              '。常见原因：qwen 尚未登录（先在终端运行一次 qwen 完成认证），或用 QWEN_SETTINGS_FILE 指定位置。'
+          }
+        }
+        let j
+        try {
+          j = JSON.parse(raw)
+        } catch (err) {
+          return { ok: false, ids: [], source: 'qwen-settings', error: 'qwen 设置文件不是合法 JSON：' + String(err && err.message || err) }
+        }
+        const mp = (j && j.modelProviders && typeof j.modelProviders === 'object') ? j.modelProviders : {}
+        const groups = Object.keys(mp)
+        const ids = []
+        const labels = {}
+        const seen = new Set()
+        for (const g of groups) {
+          const list = mp[g]
+          if (!Array.isArray(list)) continue
+          for (const entry of list) {
+            const id = String((entry && (entry.id || entry.name)) || '').trim()
+            if (!id || seen.has(id)) continue
+            seen.add(id)
+            ids.push(id)
+            const nm = String((entry && entry.name) || '').trim()
+            labels[id] = nm && nm !== id ? id + ' · ' + nm + ' · ' + g : id + ' · ' + g
+          }
+        }
+        if (!ids.length) {
+          return {
+            ok: false, ids: [], source: 'qwen-settings',
+            error: 'qwen 设置文件里没有任何 modelProviders 条目（' + file + '）。' +
+              '先在终端运行 qwen 并选好模型，或在该文件的 modelProviders 下配置一个 provider。'
+          }
+        }
+        return { ok: true, ids, labels, source: 'qwen-settings' }
+      }
     },
 
     mcp: { kind: 'spawn', sessionFile: 'cli-bridge-mcp-qwen.json' }

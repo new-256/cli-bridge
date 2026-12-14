@@ -268,7 +268,7 @@ test('backupModels：手动备选清单归一（分隔符/去重/保序），诊
   assert.ok(!b.argv.some((v) => v === 'a' || v === 'b'), 'backup models must never be injected into argv')
 })
 
-test('settings.meta：四字段，defaultModel 只读缓存（不探测），backupModels 是文本', () => {
+  test('settings.meta：四字段，defaultModel 只读缓存（不探测），backupModels 是多选下拉', () => {
   minimaxResetModelCache()
   const p = mk()
   const meta = p.settings.meta()
@@ -276,8 +276,11 @@ test('settings.meta：四字段，defaultModel 只读缓存（不探测），bac
   const model = meta.fields.find((f) => f.key === 'defaultModel')
   assert.deepEqual(model.options, [], 'meta() must not probe (contract §3.2)')
   assert.deepEqual(model.refresh, { label: '拉取可用模型' })
-  const backup = meta.fields.find((f) => f.key === 'backupModels')
-  assert.equal(backup.type, 'text')
+    const backup = meta.fields.find((f) => f.key === 'backupModels')
+    // 0.4.1：备用模型改为多选下拉（从「拉取可用模型」的清单里勾选），
+    // 不再要求用户手输逗号分隔的 id —— 那样用户既不知道有哪些可选，也容易打错。
+    assert.equal(backup.type, 'multiselect')
+    assert.ok(backup.refresh, 'backupModels 需要自己的拉取入口')
   assert.match(String(backup.note), /手动/)
   const perm = meta.fields.find((f) => f.key === 'permission')
   assert.deepEqual(perm.options.map((o) => o.value), ['full', 'smart', 'off'], 'ask is not offered (headless rejects it)')

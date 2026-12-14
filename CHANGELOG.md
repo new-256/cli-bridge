@@ -9,6 +9,60 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.4.1] - 2026-12-14
+
+### Added
+- **备用模型改为多选下拉**（八家 provider 全部）。值仍以逗号分隔字符串存储，
+  所以旧配置文件继续有效，存储格式无需迁移。
+
+  为什么不用原生 `<select multiple>`：Windows 上它要求按住 Ctrl 才能多选，
+  用户经常误操作成单选。checkbox 列表更直观，也能直接显示「已选 N 项」。
+  已选但不在当前清单里的值会单独标出（「保存后仍会保留」），避免用户看不到
+  自己配过什么、一保存就被静默丢掉。
+
+### Fixed
+- **agy 拉不到模型**：`agy` 一直没有实现 `settings.refreshModels`，所以面板上
+  「拉取可用模型」对它是死按钮。现在复用已有的 `bin/agy-quota.mjs`
+  （Antigravity OAuth 拿到的**本账号真实可用模型池**），返回 18 个模型并带
+  人类可读名与剩余额度百分比，可用（recommended）的排在前面。
+
+  顺带修掉一个更深的问题：`quotaScriptPath()` 之前只认环境变量与注入，
+  从不自动定位包内自带的 `bin/agy-quota.mjs`，导致即便实现了也拉不到。
+  现在从本文件位置向上找 `../bin/`，无需任何外部配置；显式
+  `CLI_BRIDGE_AGY_QUOTA` / `AGY_QUOTA_SCRIPT` 仍然优先。
+
+- **qwen 拉不到模型**：两个原因叠加。
+  1. `settings` 只有 `keys` 数组、没有 `meta()`，面板渲染不出任何字段 ——
+     那个「拉取」按钮**压根没被渲染出来**（不是点了没反应，是没有按钮）。
+  2. 没有实现 `refreshModels`。
+
+  现在补上 `meta()` 与 `refreshModels`，数据源是 `~/.qwen/settings.json` 的
+  `modelProviders`（qwen 把用户配置的 provider/model 全记在这里；它没有
+  `models` 子命令 —— `qwen models` 会把 models 当成提示词执行，实测）。
+
+  **刻意不读** `~/.qwen/model-registry.json`：那是 models.dev 的全网模型目录
+  （285 项，含大量本账号根本没有的模型），拿它当可用清单等于伪造。
+
+- **面板路由补注入 `nodeChild`**：`refreshModels` 需要真的 spawn 子进程
+  （agy 走额度脚本、codebuddy 走无效模型探测、opencode 走 models 子命令）。
+  之前只注入 `env` + `process`，实现会报「no spawn capability」，面板上表现为
+  「点了拉取但永远拿不到」，而原因藏在一层依赖注入里。
+
+### 现状（实测）
+| provider | 拉取结果 |
+| --- | --- |
+| agy | 18 个（account 模型池） |
+| codebuddy | 17 个（account-live） |
+| mimo | 3 个 |
+| opencode | 24 个 |
+| claude | 4 个 |
+| codex | 140 个 |
+| minimax | 需本机装 mcode（否则 spawn ENOENT） |
+| qwen | 3 个（settings.json modelProviders） |
+
+### 测试
+725 tests / 722 pass / 0 fail / 3 skip。
+
 ## [0.4.0] - 2026-12-14
 
 ### Changed（破坏性：移除 WorkBuddy 两个后端面）

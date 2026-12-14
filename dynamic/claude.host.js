@@ -1029,9 +1029,10 @@ function defineProvider (deps = {}) {
               note: '非空时自动附加 --max-budget-usd；调用参数 maxBudgetUsd 可覆盖。'
             },
             {
-              key: 'backupModels', label: '备用模型', type: 'text',
+              key: 'backupModels', label: '备用模型', type: 'multiselect',
               placeholder: '例如 deepseek-v4.1-flash[1M], muse-spark-1.3-contributor（逗号或换行分隔）',
-              note: '仅作**手动**备选清单：claude_run 失败（限流/端点拒绝/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」的实时结果为准。'
+              refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：claude_run 失败（限流/端点拒绝/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」的实时结果为准。'
             },
             {
               key: 'endpointMode', label: '端点模式', type: 'select',

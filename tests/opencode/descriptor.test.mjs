@@ -307,16 +307,23 @@ test('settings.meta：三个字段均为可自定义下拉；模型下拉只读�
   const meta = provider.settings.meta({ OPENCODE_BIN: FIX('fake-opencode-models.mjs') })
   const keys = meta.fields.map((f) => f.key)
   assert.deepEqual(keys, ['binPath', 'defaultModel', 'defaultAgent', 'backupModels'])
-  // backupModels 是自由文本清单（逗号分隔），不是下拉；其余三项必须是可自定义下拉。
-  const selectFields = meta.fields.filter((f) => f.key !== 'backupModels')
+    // backupModels 现在也是下拉（多选），其余三项必须是可自定义单选下拉。
+    // 0.4.1 变更：备用模型从自由文本改成多选，值仍以逗号分隔字符串存储
+    // （存储格式不变，所以旧配置文件继续有效）。
+    const backupField = meta.fields.find((f) => f.key === 'backupModels')
+    assert.equal(backupField.type, 'multiselect', 'backupModels must be a multiselect')
+    assert.ok(backupField.refresh, 'backupModels needs its own refresh entry')
+    const selectFields = meta.fields.filter((f) => f.key !== 'backupModels')
   for (const f of selectFields) {
     assert.equal(f.type, 'select', f.key + ' must be a select')
     assert.equal(f.allowCustom, true, f.key + ' must allow custom input')
     assert.ok(Array.isArray(f.options), f.key + ' options must be an array')
   }
-  const backup = meta.fields.find((f) => f.key === 'backupModels')
-  assert.equal(backup.type, 'text', 'backupModels is a manual comma-separated list')
-  assert.match(String(backup.note), /手动/, 'note must say it is manual only')
+    const backup = meta.fields.find((f) => f.key === 'backupModels')
+    // 0.4.1：备用模型改为多选下拉。存储格式仍是逗号分隔字符串，所以旧配置不受影响。
+    assert.equal(backup.type, 'multiselect', 'backupModels is a multi-select from the fetched list')
+    assert.ok(backup.refresh, 'backupModels needs a refresh entry of its own')
+    assert.match(String(backup.note), /手动/, 'note must say it is manual only')
   const model = meta.fields.find((f) => f.key === 'defaultModel')
   assert.deepEqual(model.options, [], 'meta() must not probe: cache empty before a manual pull')
   assert.deepEqual(model.refresh, { label: '拉取可用模型' })

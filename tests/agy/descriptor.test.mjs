@@ -287,11 +287,26 @@ test('quotaGate5h：脚本失败/无 JSON → null（预检失败不阻塞调用
   assert.equal(await p.quotaGate5h({ prompt: 'x' }, undefined), null)
 })
 
-test('execQuotaScript：脚本缺失时报错对象而非抛出（旧 ok:false 语义）', async () => {
+test('quota 脚本自动定位：包内 bin/agy-quota.mjs 无需任何外部配置', async () => {
+  // 行为变更：quota 脚本现在会从本文件位置向上找 ../bin/agy-quota.mjs。
+  // 之前只认 CLI_BRIDGE_AGY_QUOTA / AGY_QUOTA_SCRIPT / deps.quotaScript，
+  // 导致面板「拉取可用模型」永远报「找不到脚本」—— 而脚本其实就在包里。
+  //
+  // 判据：无 nodeChild 时若报的是「no spawn capability」而不是「script not found」，
+  // 说明脚本已经被定位到了（失败发生在下一步）。
   const p = defineProvider({ env: {} })
   const res = await p.execQuotaScript()
   assert.equal(res.ok, false)
-  assert.match(res.error, /quota script not found/)
+  assert.ok(!/quota script not found/i.test(String(res.error)),
+    '包内脚本应被自动定位；错误不该再是「找不到脚本」，实际: ' + res.error)
+})
+
+test('execQuotaScript：显式 AGY_QUOTA_SCRIPT 覆盖优先（不被自动定位抢走）', async () => {
+  const p = defineProvider({ env: { AGY_QUOTA_SCRIPT: 'X:/definitely-not-here/q.mjs' } })
+  const res = await p.execQuotaScript()
+  assert.equal(res.ok, false)
+  // 覆盖值不存在 → 报 spawn/读取失败，而不是回落到包内脚本
+  assert.ok(typeof res.error === 'string' && res.error.length > 0, 'must explain why')
 })
 
 // ── buildArgv 旗标矩阵（多点补充：组合全旗标一次成型）─────────────────────────

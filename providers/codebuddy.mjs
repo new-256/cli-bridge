@@ -468,9 +468,10 @@ export default function defineProvider(deps = {}) {
               note
             },
             {
-              key: 'backupModels', label: '备用模型', type: 'text',
+              key: 'backupModels', label: '备用模型', type: 'multiselect',
               placeholder: '例如 glm-5.3, deepseek-v4.1-flash（逗号或换行分隔）',
-              note: '仅作手动备选：失败后由你或智能体显式改 model 再重试；本桥不自动切换、不自动重试。以「拉取可用模型」的账号清单为准。'
+              refresh: { label: '拉取可用模型' },
+            note: '仅作手动备选：失败后由你或智能体显式改 model 再重试；本桥不自动切换、不自动重试。以「拉取可用模型」的账号清单为准。'
             },
             { key: 'endpointOverride', label: '端点覆盖', type: 'text', placeholder: 'https://…/v2', note: '一般留空：端点按登录域自动对齐（www.codebuddy.cn 等）。仅在需要强制指定 API 端点时填写，且必须自带 /v2。' }
           ]

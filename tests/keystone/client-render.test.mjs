@@ -308,7 +308,26 @@ test('配色全部走 DSH 主题变量（不硬编码深色，浅色主题才不
   for (const block of v2Blocks) {
     assert.ok(!/#0[0-9a-f]{2,5}\b/i.test(block) || /var\(--dsw-/.test(block),
       'v2 block must not hardcode a dark background: ' + block.slice(0, 80))
-    assert.ok(!/color:\s*#fff\b/i.test(block) || /var\(--dsw-/.test(block),
-      'v2 block must not hardcode white text: ' + block.slice(0, 80))
+      assert.ok(!/color:\s*#fff\b/i.test(block) || /var\(--dsw-/.test(block),
+        'v2 block must not hardcode white text: ' + block.slice(0, 80))
+    }
+  })
+
+test('备用模型是多选下拉：渲染 checkbox 列表，值仍按逗号分隔字符串存取', { skip: SKIP }, () => {
+  // 0.4.1：备用模型从「手输逗号分隔」改为「从拉取到的清单里勾选」。
+  //
+  // 设计取舍记录：不用原生 <select multiple>，因为 Windows 上它要求按住 Ctrl
+  // 才能多选，用户经常误操作成单选。checkbox 列表更直观，也能直接看到已选几项。
+  // 存储格式**不变**（仍是逗号分隔字符串），所以旧配置文件继续有效。
+  const { styleTags } = loadClient()
+  const css = styleTags[0]
+  assert.ok(/\.clbs-ms\{/.test(css), 'multiselect container style present')
+  assert.ok(/\.clbs-ms-row\{/.test(css), 'multiselect row style present')
+  assert.ok(/\.clbs-ms-orphan\{/.test(css), 'orphan (selected-but-unknown) style present')
+  // 配色仍走主题变量（浅色主题不破）
+  const msBlocks = css.match(/\.clbs-ms[^{]*\{[^}]*\}/g) || []
+  assert.ok(msBlocks.length > 0, 'multiselect blocks present')
+  for (const block of msBlocks) {
+    assert.ok(!/color:\s*#fff\b/i.test(block), 'multiselect must not hardcode white text: ' + block.slice(0, 60))
   }
 })

@@ -935,8 +935,9 @@ function defineProvider (deps = {}) {
               ? '共 ' + options.length + ' 个可用模型（上次手动拉取的结果，来自 `mimo models`）。点「拉取可用模型」可重新拉取；mimo_run/mimo_continue 的 model 参数可单次覆盖。'
               : '还没拉取过可用模型清单 —— 点右侧「拉取可用模型」按钮拉取（面板不再自动探测，避免拖慢首屏）。拉取失败会显示具体原因（mimo CLI 未安装 / 未登录 / 免费 API 已终止）。仍可手动输入 provider/model，如 xiaomi/mimo-v2.6-flash。'
           }, {
-            key: 'backupModels', label: '备用模型', type: 'text',
+            key: 'backupModels', label: '备用模型', type: 'multiselect',
             placeholder: '例如 xiaomi/mimo-v2.6-pro, xiaomi/mimo-v2.6-flash（逗号或换行分隔）',
+            refresh: { label: '拉取可用模型' },
             note: '仅作**手动**备选清单：mimo_run 失败时由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」的实时结果为准，这里不做实时校验。'
           }]
         }

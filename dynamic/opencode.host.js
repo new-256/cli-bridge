@@ -1015,9 +1015,10 @@ function defineProvider (deps = {}) {
               note: 'opencode 只接受 primary agent；subagent 名会被 opencode 自身拒绝并回退。'
             },
             {
-              key: 'backupModels', label: '备用模型', type: 'text',
+              key: 'backupModels', label: '备用模型', type: 'multiselect',
               placeholder: '例如 opencode-go/hy4-flash-free, opencode-go/longcat-2.5-free（逗号或换行分隔）',
-              note: '仅作**手动**备选清单：opencode_run 失败（地区限制/线路故障/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」与 opencode_models 的实时结果为准。'
+              refresh: { label: '拉取可用模型' },
+            note: '仅作**手动**备选清单：opencode_run 失败（地区限制/线路故障/模型下线）时，由你或智能体显式把 model 参数改成其中一个再重试。本桥绝不自动切换模型、绝不自动重试。以「拉取可用模型」与 opencode_models 的实时结果为准。'
             }
           ]
         }
