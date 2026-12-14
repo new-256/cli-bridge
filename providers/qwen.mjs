@@ -70,7 +70,29 @@ export default function defineQwen(deps) {
       argv.push('--approval-mode', mode)
       if (o.authType) argv.push('--auth-type', String(o.authType))
       if (o.model) argv.push('--model', String(o.model))
-      if (o.sessionId) argv.push('--resume', String(o.sessionId))
+
+      // ⚠ qwen 默认**不落盘聊天记录**，`--continue` / `--resume` 因此无法续接
+      // （实测：不加 --chat-recording 时 continue 会答「没有你之前的那条消息」）。
+      // 只要本次调用涉及续接，就必须同时打开记录；首次 run 也打开，
+      // 否则「先 run 再 continue」这条最常见的路径必然断掉。
+      // 用户可通过 chatRecording:false 显式关闭（此时 continue 会失去上下文，
+      // 属于用户已知取舍，不是桥的静默降级）。
+      const recording = o.chatRecording !== false
+      if (recording) argv.push('--chat-recording')
+
+      // 续接策略：**只认 sessionId → --resume**，不用 --continue。
+      //
+      // 实测（scripts/verify-qwen-session.mjs）：`--continue` 接的是「最近一次会话」，
+      // 在连续/并发调用下会接错——曾经接到一个更早的无关会话，把上下文串了。
+      // `--resume <sessionId>` 精确续接，session_id 保持不变、上下文正确保留。
+      // 因此桥在首次 run 时把 session_id 回传，continue 必须带它。
+      if (o.sessionId) {
+        argv.push('--resume', String(o.sessionId))
+      } else if (o.continueLatest) {
+        // 用户明确要求「续最近一次」且没给 sessionId：这是 qwen 自身语义，
+        // 结果可能接错，因此在结果里标记，让上层/用户能看到风险而不是被蒙在鼓里。
+        argv.push('--continue')
+      }
       argv.push(String(o.prompt || ''))
       return { argv, mode: 'auto', timeoutSec: Number(o.timeoutSec) > 0 ? Number(o.timeoutSec) : 600 }
     },
@@ -104,12 +126,19 @@ export default function defineQwen(deps) {
         || (p.type === 'result' ? p.result : '')
         || ''
       const ok = c.exitCode === 0 || c.exitCode === undefined
-      return {
+      const out = {
         status: ok ? 'ok' : 'FAILED',
         text: String(text || ''),
         sessionId: p.session_id || p.sessionId || null,
         raw: p
       }
+      // 用 --continue 续接时结果可能来自别的会话（qwen 只接「最近一次」）。
+      // 把这件事标出来，而不是让调用方以为上下文一定对。
+      if (c.usedContinue === true) {
+        out.sessionWarning = 'qwen --continue 接的是最近一次会话，可能是别的会话；' +
+          '要精确续接请用上一次返回的 sessionId 调用 continue。'
+      }
+      return out
     },
 
     settings: {

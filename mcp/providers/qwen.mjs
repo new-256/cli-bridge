@@ -185,14 +185,20 @@ function runQwen(args) {
   })
 }
 
+/**
+ * 渲染成**纯字符串**。
+ *
+ * 契约：`mcp/cli-bridge-mcp.mjs` 的 tools/call 分支做的是
+ *   reply({ content: [{ type:'text', text: String(text) }] })
+ * 即它期望 provider.call 返回字符串。返回对象会被 String() 成 "[object Object]"
+ * —— 这是实测踩到的真实缺陷（codex/opencode 等面都返回字符串）。
+ */
 function textResult(res) {
   const r = res || {}
   const head = 'qwen ' + String(r.status || 'UNKNOWN')
-  const body = r.response || r.text || ''
-  return {
-    content: [{ type: 'text', text: head + (body ? '\n\n' + body : '') }],
-    isError: !(r.status === 'ok' || r.ok === true)
-  }
+  // buildResult 返回的正文在 `text`；显式兜底成字符串，避免 undefined 泄漏。
+  const body = String(r.text != null ? r.text : (r.response != null ? r.response : ''))
+  return head + (body ? '\n\n' + body : '')
 }
 
 function toolList() {
@@ -218,16 +224,29 @@ export async function call(name, args, io) {
     return textResult(await runQwen(a))
   }
   if (n === provider.tools.continue.name) {
-    return textResult(await runQwen(Object.assign({}, a, { sessionId: a.sessionId })))
+    // 续接参数映射：sessionId 优先，否则 latest=true → --continue。
+    // 这里必须与 providers/qwen.mjs 的 continueToolLogic 保持同一套语义，
+    // 否则「宿主形态能续接、MCP 形态不能」——实测踩到过（MCP 面漏了 latest）。
+    const mapped = Object.assign({}, a)
+    if (a.sessionId) {
+      mapped.sessionId = a.sessionId
+      delete mapped.latest
+    } else if (a.latest === true) {
+      mapped.continueLatest = true
+      delete mapped.sessionId
+    }
+    delete mapped.latest
+    return textResult(await runQwen(mapped))
   }
   if (n === provider.tools.status.name) {
-    const snap = engine.snapshot()
+    // 正确 API 是 statusSnapshot()；engine 上并没有 snapshot()（实测踩到）。
+    const snap = engine.statusSnapshot()
     const txt = 'qwen ' + (snap && snap.status ? snap.status : 'IDLE') +
       (snap && snap.cwd ? '\ncwd=' + snap.cwd : '') +
       (snap && snap.last ? '\nlast=' + String(snap.last).slice(0, 400) : '')
-    return { content: [{ type: 'text', text: txt }], isError: false }
+    return txt
   }
-  return { content: [{ type: 'text', text: 'unknown tool: ' + n }], isError: true }
+  return 'qwen error: unknown tool ' + n
 }
 
 export function check(env) {
