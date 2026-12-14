@@ -183,9 +183,18 @@ export default function defineProvider(deps = {}) {
     return { partition: (deps.settings && typeof deps.settings === 'object') ? deps.settings : null, path: deps.settingsPath || null, home: deps.dshHome || null }
   }
 
-  const descriptor = {
-    id: 'mimo', label: 'MIMO', presetId: 'cordis-mimo', defaultBackend: null, defaultMode: 'auto',
-    exeName: 'mimo', binEnvVars: ['MIMO_BIN', 'MIMO_CLI'], unavailableStatus: 'MIMO_UNAVAILABLE',
+    const descriptor = {
+      id: 'mimo', label: 'MIMO', presetId: 'cordis-mimo', defaultBackend: null, defaultMode: 'auto',
+      exeName: 'mimo', binEnvVars: ['MIMO_BIN', 'MIMO_CLI'], unavailableStatus: 'MIMO_UNAVAILABLE',
+
+      // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+      // 实测握手通过，capabilities:
+      //   session = [fork, list, resume]
+      //   prompt  = [embeddedContext, image]
+      transports: {
+        acp: { argv: ['acp'], protocol: 'acp-json-rpc', verified: '2026-12-14' },
+        exec: { protocol: 'json-lines' }
+      },
 
     // 单后端：backends() 恒 null；历史别名（mimocode/mimo-cli/desktop）与非法值一律
     // 归一为 null（契约 §1：非法输入返回 null）。

@@ -12,6 +12,14 @@ import defineCodex from './codex.mjs'
 import defineMimo from './mimo.mjs'
 import defineMinimax from './minimax.mjs'
 import defineOpencode from './opencode.mjs'
+// ACP 传输声明（adapter 层）：只读数据，不执行任何 CLI；旧 provider 行为零改动。
+import { ACP_PROTOCOL, getAcpAdapter } from './acp/adapter.mjs'
+import { EXEC_PROTOCOL } from './acp/routing.mjs'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
 
 /** 稳定顺序（家级灯渲染顺序 = 此顺序；新增项一律追加在末尾，不重排既有顺序）。 */
 export const PROVIDER_IDS = ['agy', 'codebuddy', 'mimo', 'opencode', 'claude', 'codex', 'minimax']
@@ -56,11 +64,56 @@ const defs = {
 export function createProvider(id, deps) {
   const factory = defs[id]
   if (!factory) throw new Error('cli-bridge: unknown provider ' + JSON.stringify(id))
-  return factory(deps || {})
+  const descriptor = factory(deps || {})
+  // 新能力用可选字段挂载：既有 28 字段一个不动，旧调用方零感知。
+  // 已声明 transports 的 provider（未来双形态）优先，绝不覆盖。
+  if (descriptor && !descriptor.transports && !Object.isFrozen(descriptor)) {
+    try { descriptor.transports = providerTransports(id) } catch (e) { /* 冻结对象：留给调用方 attach */ }
+  }
+  return descriptor
 }
 
 /** 轻量元信息（不构造描述符也能拿到，用于路由/展示层预建骨架）。 */
 export function providerMeta(id) {
   const d = createProvider(id, { env: {} })
   return { id: d.id, label: d.label, presetId: d.presetId, defaultBackend: d.defaultBackend || null }
+}
+
+/**
+ * 迁移期的 transports 声明（ARCHITECTURE-LAYERS.md §3.2 / §5.3）。
+ * 未声明 ACP 的 provider 只有 exec —— 选路层据此显式给出「不支持 ACP」原因。
+ */
+export function providerTransports(id) {
+  const out = { exec: { protocol: EXEC_PROTOCOL } }
+  const a = getAcpAdapter(id)
+  // verified 是「这条声明经真实握手验证」的证据日期（来自实测表，不是当前时间）。
+  if (a) out.acp = { argv: a.argv.slice(), protocol: ACP_PROTOCOL, verified: '2026-12-14' }
+  return out
+}
+
+/**
+ * 双形态探测：providers/<id>/dsh.mjs 存在 → 'dual'（adapter + dsh 双文件），
+ * 否则 → 'single'（providers/<id>.mjs 单文件）。
+ * 只做文件存在性判定，**不加载模块**，因此迁移期任何一家都不会因探测而改变行为。
+ * exists 可注入，便于测试用假文件系统覆盖两种形态。
+ */
+export function providerShape(id, exists = existsSync) {
+  return exists(join(HERE, String(id), 'dsh.mjs')) ? 'dual' : 'single'
+}
+
+/**
+ * 同时支持两种形态的异步工厂：
+ *   dual  → 动态 import ./<id>/dsh.mjs（迁移完成后的新形态）
+ *   single → 沿用上面的同步 defs（当前七家全部走这条，行为逐字不变）
+ * 同步 createProvider 保持不变，既有八个调用点零改动。
+ */
+export async function createProviderAsync(id, deps, load, shape = providerShape(id)) {
+  if (shape !== 'dual') return createProvider(id, deps)
+  const specifier = './' + String(id) + '/dsh.mjs'
+  const mod = load ? await load(specifier) : await import(specifier)
+  const factory = mod && (mod.default || mod.createProvider)
+  if (typeof factory !== 'function') {
+    throw new Error('cli-bridge: dual-form provider ' + id + ' exports no default factory')
+  }
+  return factory((deps || {}), { createAdapterFrom: specifier })
 }

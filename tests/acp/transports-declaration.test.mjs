@@ -1,0 +1,96 @@
+// tests/acp/transports-declaration.test.mjs — provider 的 ACP 声明必须与实测一致。
+//
+// 为什么需要这个闸门：`transports.acp` 一旦声明，`resolveTransport()` 就会把流量导向
+// ACP。如果某家 CLI 实际上不支持（或 argv 写错），用户会得到「配置看起来正常、
+// 一跑就失败」的体验 —— 这正是仓库红线「失败要响亮」要避免的。
+//
+// 本测试**不起子进程**（CI 里可能没有这些 CLI），只校验声明本身的自洽性：
+//   1. 声明了 acp 的，argv 必须非空且首项是字符串
+//   2. 声明了 acp 的，必须带 verified 日期（证明是实测过的，不是猜的）
+//   3. 未声明 acp 的 provider 不得偷偷有 acp 相关 argv
+//   4. resolveTransport 对这些 provider 的选择必须与声明一致
+//
+// 真实握手验证在 scripts/verify-acp-live.mjs（手动跑，需本机装 CLI）。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PROVIDER_IDS, createProvider } from '../../providers/registry.mjs'
+import { resolveTransport } from '../../core/acp-transport.mjs'
+
+/** 截至 2026-12-14 实测确认支持 ACP 的 provider（见 docs/ARCHITECTURE-LAYERS.md §3.1）。 */
+const ACP_CAPABLE = ['agy', 'codebuddy', 'mimo', 'opencode']
+
+test('ACP 声明自洽：argv 非空、带实测日期', () => {
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    const acp = d.transports && d.transports.acp
+    if (!acp) continue
+
+    assert.ok(Array.isArray(acp.argv) && acp.argv.length > 0,
+      id + ': transports.acp.argv 必须是非空数组')
+    for (const a of acp.argv) {
+      assert.equal(typeof a, 'string', id + ': transports.acp.argv 每项必须是字符串')
+      assert.ok(a.length > 0, id + ': transports.acp.argv 不得含空字符串')
+    }
+    // verified 日期是「这条声明经过真实握手」的证据。缺了它就无法区分
+    // 「实测支持」和「照文档猜的」。
+    assert.match(String(acp.verified || ''), /^\d{4}-\d{2}-\d{2}$/,
+      id + ': transports.acp 必须带 verified:YYYY-MM-DD（实测日期）')
+    assert.equal(acp.protocol, 'acp-json-rpc', id + ': protocol 必须是 acp-json-rpc')
+  }
+})
+
+test('已知支持 ACP 的四家都声明了，且 resolveTransport 选 acp', () => {
+  for (const id of ACP_CAPABLE) {
+    const d = createProvider(id, { env: {} })
+    assert.ok(d.transports && d.transports.acp, id + ' 应声明 transports.acp（已实测握手通过）')
+    const route = resolveTransport(d)
+    assert.equal(route.transport, 'acp', id + ': resolveTransport 应选 acp')
+    assert.equal(route.reason, null, id + ': 走 acp 时不应有 fallback reason')
+    assert.deepEqual(route.acpArgv, d.transports.acp.argv)
+  }
+})
+
+test('未实测支持 ACP 的 provider 不得声明 acp（防止猜测性声明）', () => {
+  // codex / claude / minimax 目前没有 ACP 入口（codex 只有 server websocket，
+  // claude 只有 stream-json，minimax 待确认）。
+  const noAcp = PROVIDER_IDS.filter((id) => !ACP_CAPABLE.includes(id))
+  for (const id of noAcp) {
+    const d = createProvider(id, { env: {} })
+    const acp = d.transports && d.transports.acp
+    assert.equal(acp, undefined,
+      id + ' 未实测确认 ACP 支持，不得声明 transports.acp；' +
+      '若已确认支持，请先跑 scripts/verify-acp-live.mjs 并把 id 加入 ACP_CAPABLE')
+    // 且 resolveTransport 必须显式回落到 exec 并给出 reason
+    const route = resolveTransport(d)
+    assert.equal(route.transport, 'exec', id + ': 未声明 acp 时应走 exec')
+    assert.ok(route.reason && route.reason.length > 0, id + ': 回落必须带 reason')
+  }
+})
+
+test('配置可显式禁用 ACP，且禁用后带 reason 回落', () => {
+  for (const id of ACP_CAPABLE) {
+    const d = createProvider(id, { env: {} })
+    const route = resolveTransport(d, { acpEnabled: false, acpDisabledReason: '测试禁用' })
+    assert.equal(route.transport, 'exec', id + ': 禁用后应走 exec')
+    assert.equal(route.reason, '测试禁用')
+  }
+})
+
+test('新增 provider 时 transports 声明不会破坏旧字段契约', () => {
+  // 加 transports 是纯增量：旧字段必须原样存在，调用方零改动。
+  //
+  // 只断言**所有 provider 都必然有**的字段。像 isSuccessStatus 这类并非每家都实现
+  // （codebuddy 就没有），不能放进通用断言 —— 那会变成「测试假设比实现更严」，
+  // 属于测试写错而不是实现有问题。
+  const REQUIRED_LEGACY = [
+    'id', 'label', 'presetId', 'exeName', 'binEnvVars', 'unavailableStatus',
+    'buildArgv', 'parseJson', 'buildResult',
+    'tools', 'settings', 'mcp'
+  ]
+  for (const id of PROVIDER_IDS) {
+    const d = createProvider(id, { env: {} })
+    for (const k of REQUIRED_LEGACY) {
+      assert.ok(d[k] !== undefined, id + ': 旧字段 ' + k + ' 不得因加 transports 而丢失')
+    }
+  }
+})

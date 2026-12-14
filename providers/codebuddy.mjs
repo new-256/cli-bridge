@@ -356,9 +356,19 @@ export default function defineProvider(deps = {}) {
     presetId: 'codebuddy-first',
     defaultBackend: DEFAULT_BACKEND,
     defaultMode: 'auto',
-    exeName: 'codebuddy',
-    binEnvVars: ['CODEBUDDY_BIN', 'CODEBUDDY_EN_BIN', 'WORKBUDDY_BIN'],
-    unavailableStatus: 'CODEBUDDY_UNAVAILABLE',
+      exeName: 'codebuddy',
+      binEnvVars: ['CODEBUDDY_BIN', 'CODEBUDDY_EN_BIN', 'WORKBUDDY_BIN'],
+      unavailableStatus: 'CODEBUDDY_UNAVAILABLE',
+
+      // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+      // 实测握手通过，capabilities:
+      //   session = []        ← 五家里唯一**没有**任何 session 能力（不能恢复会话）
+      //   prompt  = [image, embeddedContext]
+      // codebuddy 另有 --acp-transport streamable-http 选项，本桥暂只用 stdio。
+      transports: {
+        acp: { argv: ['--acp'], protocol: 'acp-json-rpc', verified: '2026-12-14' },
+        exec: { protocol: 'json-lines' }
+      },
     // 旧 renderResult verbatim 语义：标头用具体 backend（'workbuddy OK'），仅当结果
     // 无 backend 字段时回落 'codebuddy'（= provider.id）。agy/mimo 旧包标头硬编码
     // provider 名，不设此旗。

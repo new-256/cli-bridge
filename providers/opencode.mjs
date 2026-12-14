@@ -160,6 +160,16 @@ export default function defineProvider(deps = {}) {
     id: 'opencode', label: 'OPENCODE', presetId: 'opencode-first', defaultBackend: null, defaultMode: 'auto',
     exeName: 'opencode-cli', binEnvVars: ['OPENCODE_BIN', 'OPENCODE_CLI'], unavailableStatus: 'OPENCODE_UNAVAILABLE',
 
+    // ACP 传输声明（见 docs/ARCHITECTURE-LAYERS.md §3）。
+    // 实测握手通过（scripts/verify-acp-live.mjs），capabilities:
+    //   session = [additionalDirectories, close, delete, fork, list, resume]
+    //   prompt  = [embeddedContext, image]
+    // 选路由 core/acp-transport.mjs 的 resolveTransport() 决定，必须显式且带 reason。
+    transports: {
+      acp: { argv: ['acp'], protocol: 'acp-json-rpc', verified: '2026-12-14' },
+      exec: { protocol: 'json-lines' }
+    },
+
     // 单后端：opencode 自身选择 provider/model，桥不引入第二后端概念。
     backends() { return null },
     normalizeBackend() { return null },

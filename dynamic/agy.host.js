@@ -755,9 +755,18 @@ function defineProvider (deps = {}) {
     }
   }
 
-  const descriptor = {
-    id: 'agy', label: 'AGY', presetId: 'cordis-agy', defaultBackend: null, defaultMode: 'auto',
-    exeName: 'agy', binEnvVars: ['AGY_BIN', 'AGY_CLI'], unavailableStatus: 'AGY_UNAVAILABLE',
+    const descriptor = {
+      id: 'agy', label: 'AGY', presetId: 'cordis-agy', defaultBackend: null, defaultMode: 'auto',
+      exeName: 'agy', binEnvVars: ['AGY_BIN', 'AGY_CLI'], unavailableStatus: 'AGY_UNAVAILABLE',
+
+      // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。
+      // 实测握手通过，capabilities:
+      //   session = [resume, close, load, list, additionalDirectories, fork]
+      //   prompt  = [image, audio, embeddedContext]   ← 五家里唯一支持 audio
+      transports: {
+        acp: { argv: ['acp'], protocol: 'acp-json-rpc', verified: '2026-12-14' },
+        exec: { protocol: 'json-lines' }
+      },
 
     // 单后端：backends() 恒 null；'agy'/'antigravity' 是历史别名，归一为 null；
     // 非法值同样返回 null（契约 §1：非法输入返回 null）。会话路由由 engine.resolveTarget
