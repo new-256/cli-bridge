@@ -146,3 +146,31 @@ test('mimo 与 minimax 必须是两个独立产品（防止再次混淆）', () 
   assert.equal(xs.kind, 'npm', 'minimax 用 npm')
   assert.notEqual(ms.bin, xs.bin, '两者的可执行文件名应不同')
 })
+
+test('agy 有官方安装渠道（不是只能手动装桌面版）', () => {
+  // 事实修正（2026-12-15 查官方文档）：
+  //   winget install Google.AntigravityCLI
+  //   irm https://antigravity.google/cli/install.ps1 | iex
+  //   brew install --cask antigravity-cli
+  // 之前写成 manual 是错的 —— 官方有安装器，只是不走 npm。
+  const d = createProvider('agy', { env: {} })
+  const spec = normalizeInstallSpec(d.install)
+  assert.ok(spec, 'agy 应有 install 声明')
+  assert.equal(spec.kind, 'winget', 'agy 走 winget（官方渠道）')
+  assert.equal(spec.package, 'Google.AntigravityCLI', 'winget 包 id 必须是官方的')
+  // 它是编译二进制，不在 npm 上 → 没有可比的中央版本源
+  assert.equal(d.versionSource, null, 'agy 不在 npm 上，应声明 versionSource:null')
+})
+
+test('agy 的探测名覆盖桌面版与官方 CLI 两种落点', () => {
+  const d = createProvider('agy', { env: {} })
+  assert.ok(Array.isArray(d.versionProbeNames) && d.versionProbeNames.length > 0,
+    'agy 应给出探测名（裸名 agy 不一定在 PATH 上）')
+  const joined = d.versionProbeNames.join('|').toLowerCase()
+  // 桌面版自带落点
+  assert.ok(joined.includes('localappdata') || joined.includes('agy\\bin\\agy'),
+    '应包含桌面版落点 %LOCALAPPDATA%\\agy\\bin\\agy.exe')
+  // 官方 CLI 安装脚本落点
+  assert.ok(joined.includes('.local') || joined.includes('local\\bin'),
+    '应包含官方 CLI 落点 ~/.local/bin/agy')
+})

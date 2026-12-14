@@ -149,6 +149,45 @@ window.__ModuleLoader__.load({
       ".clbs-proto-unverified{background:transparent;border:1px dashed var(--dsw-alias-state-warning-primary,#d97706);color:var(--dsw-alias-state-warning-primary,#d97706)}",
       ".clbs-proto-exec{background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
       ".clbs-proto-none{background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+
+      // ── CLI 卡片网格（总设置页，2026-12-15）──────────────────────────────
+      // 每张卡 = 一家 CLI：头部（拖动柄/名称/启用）→ 版本 → 协议 → 进度 → 操作。
+      ".clbs-cli-wrap{display:flex;flex-direction:column;gap:10px}",
+      ".clbs-cli-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:2px}",
+      ".clbs-cli-title{font-size:13px;font-weight:700;color:var(--dsw-alias-label-primary)}",
+      ".clbs-cli-sub{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:2px}",
+      ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}",
+      ".clbs-cli-card{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s,opacity .12s}",
+      ".clbs-cli-card:hover{border-color:var(--dsw-alias-border-l2);box-shadow:0 2px 8px rgba(0,0,0,.06)}",
+      ".clbs-cli-card-off{opacity:.62}",
+      ".clbs-cli-dragging{opacity:.4;cursor:grabbing}",
+      ".clbs-cli-over{border-color:var(--dsw-alias-state-info-primary,#3b82f6);border-style:dashed;box-shadow:0 0 0 2px rgba(59,130,246,.18)}",
+      ".clbs-cli-hd{display:flex;align-items:center;gap:6px}",
+      ".clbs-cli-grip{font-size:10px;line-height:1;letter-spacing:-1px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:grab;user-select:none}",
+      ".clbs-cli-name{font-size:12px;font-weight:700;color:var(--dsw-alias-label-primary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".clbs-cli-toggle{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer;user-select:none}",
+      ".clbs-cli-onoff{white-space:nowrap}",
+      ".clbs-cli-row{display:flex;align-items:center;gap:6px;font-size:11px;min-height:16px}",
+      ".clbs-cli-k{flex:0 0 32px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;text-transform:uppercase;letter-spacing:.03em}",
+      ".clbs-cli-ver{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:1px 6px;border-radius:9px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}",
+      ".clbs-cli-ver-out{background:var(--dsw-alias-state-warning-bg,rgba(217,119,6,.14));color:var(--dsw-alias-state-warning-primary,#d97706);font-weight:600}",
+      ".clbs-cli-ver-none{background:transparent;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-protos{display:inline-flex;gap:3px;flex-wrap:wrap}",
+      // 进度：不确定态用流动条纹（安装没有百分比可算，别假装有）
+      ".clbs-cli-prog{display:flex;flex-direction:column;gap:4px;margin-top:2px}",
+      ".clbs-cli-bar{height:5px;border-radius:3px;background:var(--dsw-alias-bg-l2);overflow:hidden}",
+      ".clbs-cli-bar-indet{height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,var(--dsw-alias-state-info-primary,#3b82f6),var(--dsw-alias-state-info-primary,#60a5fa));animation:clbs-indet 1.15s ease-in-out infinite}",
+      "@keyframes clbs-indet{0%{transform:translateX(-105%)}100%{transform:translateX(300%)}}",
+      ".clbs-cli-prog-meta{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-tail{font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.4;max-height:76px;overflow:auto;margin:0;padding:4px 6px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}",
+      ".clbs-cli-result{font-size:11px;line-height:1.45;display:flex;flex-direction:column;gap:4px}",
+      ".clbs-cli-result.ok{color:var(--dsw-alias-state-success-primary,#0f9d76)}",
+      ".clbs-cli-result.err{color:var(--dsw-alias-state-danger-primary,#dc2626)}",
+      ".clbs-cli-ft{display:flex;align-items:center;margin-top:auto;padding-top:2px}",
+      ".clbs-cli-btn{font-size:11px;padding:2px 12px}",
+      ".clbs-cli-busy{font-size:11px;color:var(--dsw-alias-state-info-primary,#3b82f6)}",
+      ".clbs-cli-ok{font-size:11px;color:var(--dsw-alias-state-success-primary,#0f9d76)}",
+      ".clbs-cli-manual{font-size:10px;padding:1px 7px;border-radius:9px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
         ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -533,114 +572,212 @@ window.__ModuleLoader__.load({
         f.note ? react.createElement(Note, { text: f.note }) : null);
     }
 
-    // ── CLI 版本总览（总设置页）：安装 / 版本号 / 升级 三态 ─────────────────
+    // ── CLI 卡片总览（总设置页）────────────────────────────────────────────
     //
-    // 用户明确要求：已装就显示版本，有新版给「升级」，没装给「安装」，
-    // 而且这些按钮要放在**总设置页**（不是分散在各家卡片里）。
+    // 用户要求（2026-12-15）：把版本号、是否启用、调用方式/协议、安装/升级
+    // 全部收进**一张卡片**，并且卡片可以拖动排序。
     //
-    // 数据一次拉齐（GET /cli-bridge/versions），不在前端逐家发请求。
-    function VersionsBar(props) {
+    // 设计要点：
+    //   1. 一张卡 = 一家 CLI。信息密度高但分区清楚（头部状态 / 版本 / 协议 / 操作）。
+    //   2. 拖动用原生 HTML5 draggable + dragover 占位，不引第三方库（零依赖红线）。
+    //   3. 顺序持久化：拖动结束调用 onReorder(新顺序)，由父组件写进设置。
+    //   4. 安装走异步任务 + 轮询，卡片内显示进度条与实时输出尾部。
+    function CliCards(props) {
       const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
-      const st = react.useState({ phase: "idle", rows: null, busy: null, msg: null });
-      const s = st[0], set = st[1];
+      const st = react.useState({ phase: "idle", rows: null, err: null });
+      const rows = st.rows;
+      const set = st[1];
+
+      // 每家的安装任务状态：{ [provider]: { phase, tail, elapsedMs, ok, error } }
+      const jobs = react.useState({});
+      const jobMap = jobs[0];
+      const setJobs = jobs[1];
+
+      // 拖动状态：当前拖的是哪家、悬停在哪家上
+      const drag = react.useState({ from: null, over: null });
+      const dragState = drag[0];
+      const setDrag = drag[1];
 
       const load = function (force) {
-        set({ phase: "loading", rows: s.rows, busy: null, msg: null });
+        set({ phase: "loading", rows: rows, err: null });
         fetch("/cli-bridge/versions" + (force ? "?force=1" : "")).then(function (r) { return r.json(); })
           .then(function (j) {
-            if (!j || !j.ok) { set({ phase: "done", rows: null, busy: null, msg: (j && j.error) || "load failed" }); return; }
-            set({ phase: "done", rows: j.providers || [], busy: null, msg: null });
+            if (!j || !j.ok) { set({ phase: "done", rows: null, err: (j && j.error) || "load failed" }); return; }
+            set({ phase: "done", rows: j.providers || [], err: null });
           })
-          .catch(function (e) { set({ phase: "done", rows: null, busy: null, msg: String(e && e.message || e) }); });
+          .catch(function (e) { set({ phase: "done", rows: null, err: String(e && e.message || e) }); });
+      };
+      react.useEffect(function () { if (!rows && st.phase === "idle") load(false); }, []);
+
+      // 轮询某家的安装进度。任务结束后停止并刷新版本。
+      const poll = function (id) {
+        var stopped = false;
+        var tick = function () {
+          if (stopped) return;
+          fetch("/cli-bridge/install/status?provider=" + encodeURIComponent(id))
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              var job = j && j.job;
+              if (!job) { stopped = true; return; }
+              setJobs(function (prev) { var n = Object.assign({}, prev); n[id] = job; return n; });
+              if (job.phase === "done") {
+                stopped = true;
+                load(true);
+                return;
+              }
+              setTimeout(tick, 1200);
+            })
+            .catch(function () { stopped = true; });
+        };
+        tick();
       };
 
-      // 首次挂载自动拉一次（面板打开就该看到版本，不必再点一下）。
-      react.useEffect(function () { if (!s.rows && s.phase === "idle") load(false); }, []);
-
       const doInstall = function (id) {
-        set({ phase: "done", rows: s.rows, busy: id, msg: null });
+        setJobs(function (prev) {
+          var n = Object.assign({}, prev);
+          n[id] = { phase: "starting", tail: "", elapsedMs: 0 };
+          return n;
+        });
         fetch("/cli-bridge/install", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ provider: id })
         }).then(function (r) { return r.json(); }).then(function (j) {
-          if (j && j.ok) {
-            set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: true, text: (zh ? "✓ 已安装 " : "✓ installed ") + (j.bin || id) + (zh ? "（刷新版本中…）" : " (refreshing…)") } });
-            load(true);
-          } else {
-            set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: false, text: (zh ? "✗ 失败：" : "✗ failed: ") + String((j && (j.error || j.detail)) || "unknown") + (j && j.display ? "\n$ " + j.display : "") + (j && j.tail ? "\n" + j.tail : "") } });
-          }
+          if (j && j.ok) { poll(id); return; }
+          setJobs(function (prev) {
+            var n = Object.assign({}, prev);
+            n[id] = { phase: "done", ok: false, error: (j && (j.error || j.detail)) || "启动失败", tail: (j && j.tail) || "" };
+            return n;
+          });
         }).catch(function (e) {
-          set({ phase: "done", rows: s.rows, busy: null, msg: { id: id, ok: false, text: String(e && e.message || e) } });
+          setJobs(function (prev) {
+            var n = Object.assign({}, prev);
+            n[id] = { phase: "done", ok: false, error: String(e && e.message || e), tail: "" };
+            return n;
+          });
         });
       };
 
-      const rows = s.rows || [];
-      const outdatedCount = rows.filter(function (r) { return r.state === "outdated"; }).length;
-      const absentCount = rows.filter(function (r) { return r.state === "absent"; }).length;
+      // 拖动排序：放下时把 from 插到 over 的位置，回调父组件持久化。
+      const onDrop = function (targetId) {
+        var from = dragState.from;
+        setDrag({ from: null, over: null });
+        if (!from || from === targetId || !rows) return;
+        var ids = rows.map(function (r) { return r.id; });
+        var fi = ids.indexOf(from);
+        var ti = ids.indexOf(targetId);
+        if (fi < 0 || ti < 0) return;
+        ids.splice(fi, 1);
+        ids.splice(ti, 0, from);
+        // 本地立即反映（乐观更新），再交给父组件保存
+        var byId = {};
+        for (const r of rows) byId[r.id] = r;
+        set({ phase: "done", rows: ids.map(function (i) { return byId[i]; }), err: null });
+        if (props.onReorder) props.onReorder(ids);
+      };
 
-      return react.createElement("div", { className: "clbs-card" },
-        react.createElement("div", { className: "clbs-card-h" },
-          (zh ? "CLI 版本与安装" : "CLI versions & install"),
-          s.phase === "loading" ? react.createElement("span", { className: "clbs-chip", style: { marginLeft: "8px" } }, zh ? "探测中…" : "probing…") : null),
-        react.createElement("div", { className: "clbs-sub", style: { margin: "-4px 0 8px" } },
-          zh ? ("已安装显示当前版本；有新版给「升级」；未安装给「安装」。" +
-                 (outdatedCount ? "　可升级 " + outdatedCount + " 家。" : "") +
-                 (absentCount ? "未安装 " + absentCount + " 家。" : ""))
-             : ("Installed shows its version; an update offers Upgrade; missing offers Install.")),
-        react.createElement("div", { style: { display: "flex", gap: "6px", marginBottom: "8px" } },
-          react.createElement("button", { type: "button", className: "clbs-btn", onClick: function () { load(true); }, disabled: s.phase === "loading" },
-            zh ? "重新探测" : "Re-probe")),
-        s.msg ? react.createElement("div", { className: "clbs-msg " + (s.msg.ok ? "" : "clbs-msg-err"), style: { marginBottom: "8px", whiteSpace: "pre-wrap", fontFamily: s.msg.ok ? "inherit" : "ui-monospace,Consolas,monospace", fontSize: "11px" } }, s.msg.text) : null,
-        rows.map(function (r) {
-          const busy = s.busy === r.id;
-          const canInstall = r.install && !r.install.manual;
-          const btnLabel = r.state === "outdated" ? (zh ? "升级" : "Upgrade")
-            : r.state === "absent" ? (zh ? "安装" : "Install") : null;
-          return react.createElement("div", { key: r.id, className: "clbs-ver-row" },
-            react.createElement("span", { className: "clbs-ver-name" }, r.label || r.id),
-            // 版本徽标：已装显示版本；过期显示 "旧 → 新"；未装显示「未安装」
-            react.createElement("span", {
-              className: "clbs-ver-badge" + (r.state === "outdated" ? " clbs-ver-out" : "") + (r.state === "absent" ? " clbs-ver-none" : "")
-            }, r.state === "absent" ? (zh ? "未安装" : "not installed") : (r.badge || (r.local || ""))),
-            // 调用方式/协议徽标：ACP 与 exec 分开显示，ACP 再标「已握手 / 文档依据」。
-            // 用户要能一眼看出「这家走标准协议还是自家格式」以及「有没有真机验证过」。
-            react.createElement("span", { className: "clbs-ver-proto" },
-              (function () {
-                const tags = [];
-                const tr = r.transports || {};
-                if (tr.acp) {
-                  const isVerified = tr.acp.source === "verified";
-                  const tip = tr.acp.adapter
-                    ? "ACP via " + tr.acp.adapter + (tr.acp.adapterPackage ? " (" + tr.acp.adapterPackage + ")" : "")
-                    : "ACP: " + (tr.acp.command || "acp");
-                  tags.push(react.createElement("span", {
-                    key: "__acp",
-                    className: "clbs-proto clbs-proto-acp" + (isVerified ? "" : " clbs-proto-unverified"),
-                    title: tip + (isVerified ? "（已真机握手 " + tr.acp.verified + "）" : "（依据官方目录，未真机握手）")
-                  }, "ACP" + (isVerified ? "" : "?")));
-                }
-                if (tr.exec) {
-                  tags.push(react.createElement("span", {
-                    key: "__exec", className: "clbs-proto clbs-proto-exec", title: "exec: " + tr.exec.protocol
-                  }, "exec"));
-                }
-                if (!tags.length) {
-                  tags.push(react.createElement("span", { key: "__none", className: "clbs-proto clbs-proto-none" }, zh ? "无可用调用" : "no transport"));
-                }
-                return tags;
-              })()),
-            (!btnLabel) ? react.createElement("span", { style: { marginLeft: "auto" } })
-              : (canInstall
-                ? react.createElement("button", {
-                    type: "button", className: "clbs-btn", style: { marginLeft: "auto", fontSize: "11px", padding: "2px 10px" },
-                    disabled: busy, onClick: function () { doInstall(r.id); }
-                  }, busy ? (zh ? "安装中…" : "installing…") : btnLabel)
-                // manual（如 agy 随桌面版分发）：给说明，不给假按钮
-                : react.createElement("span", { style: { marginLeft: "auto", fontSize: "11px", color: "var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))" }, title: r.note || "" },
-                    zh ? "需手动安装" : "manual install")),
-            r.install && r.install.manual ? null : null);
-        }),
-        rows.length === 0 && s.phase !== "loading"
+      const list = rows || [];
+      const outdated = list.filter(function (r) { return r.state === "outdated"; }).length;
+      const absent = list.filter(function (r) { return r.state === "absent"; }).length;
+
+      return react.createElement("div", { className: "clbs-cli-wrap" },
+        react.createElement("div", { className: "clbs-cli-head" },
+          react.createElement("div", null,
+            react.createElement("div", { className: "clbs-cli-title" }, zh ? "CLI 总览" : "CLI overview"),
+            react.createElement("div", { className: "clbs-cli-sub" },
+              zh ? ("拖动卡片可调整顺序。已安装 " + (list.length - absent) + " 家"
+                + (outdated ? "，可升级 " + outdated + " 家" : "")
+                + (absent ? "，未安装 " + absent + " 家" : ""))
+                 : ("Drag cards to reorder. " + (list.length - absent) + " installed"
+                   + (outdated ? ", " + outdated + " upgradeable" : "")
+                   + (absent ? ", " + absent + " missing" : "")))),
+          react.createElement("button", {
+            type: "button", className: "clbs-btn", disabled: st.phase === "loading",
+            onClick: function () { load(true); }
+          }, st.phase === "loading" ? (zh ? "探测中…" : "probing…") : (zh ? "重新探测" : "Re-probe"))),
+        st.err ? react.createElement("div", { className: "clbs-msg clbs-msg-err" }, st.err) : null,
+        react.createElement("div", { className: "clbs-cli-grid" },
+          list.map(function (r, idx) {
+            const job = jobMap[r.id];
+            const running = job && (job.phase === "running" || job.phase === "starting");
+            const done = job && job.phase === "done";
+            const on = !!(props.enabled && props.enabled.indexOf(r.id) >= 0);
+            const tr = r.transports || {};
+            const isDragging = dragState.from === r.id;
+            const isOver = dragState.over === r.id && dragState.from && dragState.from !== r.id;
+
+            // 版本徽标
+            var verText = r.state === "absent" ? (zh ? "未安装" : "not installed") : (r.badge || r.local || "—");
+            var verCls = "clbs-cli-ver" + (r.state === "outdated" ? " clbs-cli-ver-out" : "") + (r.state === "absent" ? " clbs-cli-ver-none" : "");
+
+            // 操作按钮
+            var btn = null;
+            if (running) {
+              btn = react.createElement("span", { className: "clbs-cli-busy" }, zh ? "处理中…" : "working…");
+            } else if (r.state === "outdated") {
+              btn = react.createElement("button", { type: "button", className: "clbs-btn clbs-cli-btn", onClick: function () { doInstall(r.id); } }, zh ? "升级" : "Upgrade");
+            } else if (r.state === "absent") {
+              const manual = r.install && r.install.manual;
+              btn = manual
+                ? react.createElement("span", { className: "clbs-cli-manual", title: (r.install && r.install.note) || "" }, zh ? "需手动安装" : "manual")
+                : react.createElement("button", { type: "button", className: "clbs-btn clbs-cli-btn", onClick: function () { doInstall(r.id); } }, zh ? "安装" : "Install");
+            } else {
+              btn = react.createElement("span", { className: "clbs-cli-ok" }, zh ? "✓ 已就绪" : "✓ ready");
+            }
+
+            return react.createElement("div", {
+              key: r.id,
+              className: "clbs-cli-card" + (on ? "" : " clbs-cli-card-off") + (isDragging ? " clbs-cli-dragging" : "") + (isOver ? " clbs-cli-over" : ""),
+              draggable: !running,
+              onDragStart: function (e) {
+                setDrag({ from: r.id, over: null });
+                try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", r.id); } catch (err) { }
+              },
+              onDragOver: function (e) { e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (err) { } if (dragState.over !== r.id) setDrag({ from: dragState.from, over: r.id }); },
+              onDragLeave: function () { if (dragState.over === r.id) setDrag({ from: dragState.from, over: null }); },
+              onDrop: function (e) { e.preventDefault(); onDrop(r.id); },
+              onDragEnd: function () { setDrag({ from: null, over: null }); }
+            },
+              // 头部：拖动柄 + 名称 + 启用状态
+              react.createElement("div", { className: "clbs-cli-hd" },
+                react.createElement("span", { className: "clbs-cli-grip", title: zh ? "拖动排序" : "drag to reorder" }, "⋮⋮"),
+                react.createElement("span", { className: "clbs-cli-name" }, r.label || r.id),
+                react.createElement("label", { className: "clbs-cli-toggle", title: zh ? "启用/停用" : "enable/disable" },
+                  react.createElement("input", {
+                    type: "checkbox", checked: on, disabled: !props.onToggle,
+                    onChange: function () { if (props.onToggle) props.onToggle(r.id); }
+                  }),
+                  react.createElement("span", { className: "clbs-cli-onoff" }, on ? (zh ? "启用" : "on") : (zh ? "停用" : "off")))),
+              // 版本
+              react.createElement("div", { className: "clbs-cli-row" },
+                react.createElement("span", { className: "clbs-cli-k" }, zh ? "版本" : "version"),
+                react.createElement("span", { className: verCls }, verText)),
+              // 调用方式/协议
+              react.createElement("div", { className: "clbs-cli-row" },
+                react.createElement("span", { className: "clbs-cli-k" }, zh ? "协议" : "protocol"),
+                react.createElement("span", { className: "clbs-cli-protos" },
+                  tr.acp ? react.createElement("span", {
+                    className: "clbs-proto clbs-proto-acp" + (tr.acp.source === "verified" ? "" : " clbs-proto-unverified"),
+                    title: (tr.acp.adapter ? "ACP via " + tr.acp.adapter : "ACP: " + (tr.acp.command || "acp"))
+                      + (tr.acp.source === "verified" ? (zh ? "（已真机握手 " + tr.acp.verified + "）" : " (handshake-verified " + tr.acp.verified + ")") : (zh ? "（依据官方目录，未真机握手）" : " (docs only)"))
+                  }, "ACP" + (tr.acp.source === "verified" ? "" : "?")) : null,
+                  tr.exec ? react.createElement("span", { className: "clbs-proto clbs-proto-exec", title: "exec: " + tr.exec.protocol }, "exec") : null,
+                  (!tr.acp && !tr.exec) ? react.createElement("span", { className: "clbs-proto clbs-proto-none" }, zh ? "无" : "none") : null)),
+              // 安装进度条
+              running ? react.createElement("div", { className: "clbs-cli-prog" },
+                react.createElement("div", { className: "clbs-cli-bar" }, react.createElement("div", { className: "clbs-cli-bar-indet" })),
+                react.createElement("div", { className: "clbs-cli-prog-meta" },
+                  (zh ? "安装中 · 已用 " : "installing · ") + Math.round((job.elapsedMs || 0) / 1000) + "s"),
+                job.tail ? react.createElement("pre", { className: "clbs-cli-tail" }, job.tail) : null) : null,
+              // 完成/失败结果
+              done ? react.createElement("div", { className: "clbs-cli-result " + (job.ok ? "ok" : "err") },
+                react.createElement("div", null, job.ok
+                  ? (zh ? "✓ 完成" : "✓ done") + (job.basedOn === "output" ? "（" + (job.detail || "") + "）" : "")
+                  : (zh ? "✗ 失败：" : "✗ failed: ") + String(job.error || job.detail || "")),
+                job.tail ? react.createElement("pre", { className: "clbs-cli-tail" }, job.tail) : null) : null,
+              // 底部操作
+              react.createElement("div", { className: "clbs-cli-ft" }, btn));
+          })),
+        list.length === 0 && st.phase !== "loading"
           ? react.createElement("div", { className: "clbs-note" }, zh ? "没有可探测的 CLI。" : "No CLIs to probe.")
           : null);
     }
@@ -868,6 +1005,22 @@ window.__ModuleLoader__.load({
           return { ord: ord, enabled: d.enabled };
         });
       };
+      /**
+       * 拖动排序：把 ord 整体改成给定顺序。
+       *
+       * 与 dispMove（↑↓ 交换相邻项）共用同一个 ord 字段 —— 拖动和上下移
+       * 不是两套机制，只是两种输入方式，否则两者会互相覆盖。
+       */
+      const dispReorder = function (nextOrd) {
+        setDisp(function (d) {
+          if (!Array.isArray(nextOrd) || nextOrd.length !== d.ord.length) return d;
+          // 校验是同一个集合，防止拖动把某家弄丢
+          const a = d.ord.slice().sort().join(',');
+          const b = nextOrd.slice().sort().join(',');
+          if (a !== b) return d;
+          return { ord: nextOrd.slice(), enabled: d.enabled };
+        });
+      };
       const dispLabels = (view && view.scheduling && view.scheduling.labels) || {};
 
       const save = function () {
@@ -1006,10 +1159,19 @@ window.__ModuleLoader__.load({
           react.createElement("div", { className: "clbv-main" },
             tab === "global"
               ? react.createElement("div", null,
-                  // 版本与安装放总设置页最上方：用户明确要求这些按钮在总设置页，
-                  // 而不是分散在各家卡片里（那样要先点开每一家才知道装没装、有没有新版）。
-                  react.createElement(VersionsBar, null),
-                  react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) }))
+                    // 卡片总览放总设置页最上方：版本号 / 启用状态 / 调用协议 / 安装升级
+                    // 全在一张卡里，且卡片可拖动排序（用户 2026-12-15 要求）。
+                    // 启用状态与调度卡同源（disp.enabled），两处永远一致。
+                    react.createElement(CliCards, {
+                      enabled: disp.enabled,
+                      onToggle: dispToggle,
+                      onReorder: function (ids) {
+                        // 拖动结果直接写进调度优先级：顺序即优先级，与 ↑↓ 同一个字段。
+                        // 这样「拖动排序」和「上下移」不是两套机制。
+                        dispReorder(ids);
+                      }
+                    }),
+                    react.createElement(DispatchCard, { ord: disp.ord, enabled: disp.enabled, labels: dispLabels, onToggle: dispToggle, onMove: dispMove, supported: !!(view && view.scheduling) }))
               : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
             activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
         react.createElement("div", { className: "clbs-actions" },

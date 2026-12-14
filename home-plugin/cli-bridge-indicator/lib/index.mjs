@@ -635,47 +635,94 @@ export function apply(ctx) {
               jsonRes(res, 200, { ok: true, provider, dryRun: true, display: cmd.display, note: spec.note || '' })
               return
             }
-            // 真执行。超时 300s：npm 全局装在慢网络下可能要一两分钟。
+            // 后台执行：立刻返回 jobId，前端轮询 /cli-bridge/install/status。
+            //
+            // 为什么不等到底：npm 全局安装与官方脚本下载都可能跑几分钟（cursor 就是
+            // 长时间无响应的典型）。同步等待时前端只有一个转圈的按钮，用户分不清
+            // 「在跑」和「卡死」。异步 + 轮询能显示真实阶段与输出。
+            const existing = installJobs[provider]
+            if (existing && existing.phase === 'running') {
+              jsonRes(res, 200, { ok: true, provider, alreadyRunning: true, job: jobSnapshot(provider) })
+              return
+            }
             const nodeChild = await import('node:child_process')
-            const out = await new Promise((resolve) => {
-              let child = null
-              const timer = setTimeout(() => {
-                try { child && child.kill() } catch (e) { /* ignore */ }
-                resolve({ code: -1, stdout: '', stderr: '安装超时（300s）' })
-              }, 300000)
-              try {
-                child = nodeChild.spawn(cmd.argv[0], cmd.argv.slice(1), {
-                  cwd: process.env.USERPROFILE || process.cwd(),
-                  stdio: ['ignore', 'pipe', 'pipe'],
-                  windowsHide: true,
-                  shell: cmd.shell === true
-                })
-              } catch (e) {
-                clearTimeout(timer)
-                resolve({ code: -1, stdout: '', stderr: 'spawn: ' + String(e && e.message || e) })
-                return
-              }
-              let so = ''
-              let se = ''
-              child.stdout.on('data', (b) => { so += b })
-              child.stderr.on('data', (b) => { se += b })
-              child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, stdout: so, stderr: se + '\nspawn: ' + String(e && e.message || e) }) })
-              child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout: so, stderr: se }) })
-            })
-            const summary = summarizeInstallOutput(out.stdout, out.stderr, out.code)
-            jsonRes(res, 200, {
-              ok: summary.ok,
-              provider,
+            const job = {
+              phase: 'running',
+              startedAt: Date.now(),
               display: cmd.display,
-              basedOn: summary.basedOn,
-              detail: summary.detail,
-              tail: summary.tail,
+              tail: '',
+              ok: null,
+              error: null,
               bin: spec.bin || null,
               note: spec.note || ''
-            })
+            }
+            installJobs[provider] = job
+            try {
+              const child = nodeChild.spawn(cmd.argv[0], cmd.argv.slice(1), {
+                cwd: process.env.USERPROFILE || process.cwd(),
+                stdio: ['ignore', 'pipe', 'pipe'],
+                windowsHide: true,
+                shell: cmd.shell === true
+              })
+              let so = ''
+              let se = ''
+              let killed = false
+              const timer = setTimeout(() => {
+                killed = true
+                try { child.kill() } catch (e) { /* ignore */ }
+              }, 900000) // 15 分钟：官方脚本 + 慢网络
+              const pushTail = () => {
+                // 只保留尾部：整段 npm 输出可能几百行，前端放不下也用不到
+                const all = (so + (se ? '\n' + se : '')).trim().split(/\r?\n/)
+                job.tail = all.slice(-40).join('\n')
+              }
+              child.stdout.on('data', (b) => { so += b; pushTail() })
+              child.stderr.on('data', (b) => { se += b; pushTail() })
+              child.on('error', (e) => {
+                clearTimeout(timer)
+                job.phase = 'done'
+                job.ok = false
+                job.error = 'spawn: ' + String(e && e.message || e)
+                job.finishedAt = Date.now()
+              })
+              child.on('close', (code) => {
+                clearTimeout(timer)
+                const summary = summarizeInstallOutput(so, se, killed ? -1 : code)
+                job.phase = 'done'
+                job.ok = killed ? false : summary.ok
+                job.error = killed ? '安装超时（15 分钟）' : null
+                job.basedOn = summary.basedOn
+                job.detail = summary.detail
+                pushTail()
+                job.finishedAt = Date.now()
+                // 装完让版本缓存失效，下次打开面板立刻看到新版本
+                if (job.ok) versionsCache = { at: 0, data: null }
+              })
+            } catch (e) {
+              job.phase = 'done'
+              job.ok = false
+              job.error = 'spawn: ' + String(e && e.message || e)
+              job.finishedAt = Date.now()
+            }
+            jsonRes(res, 200, { ok: true, provider, started: true, job: jobSnapshot(provider) })
           }).catch((e) => jsonRes(res, 200, { ok: false, error: String(e && e.message || e) }))
         }
       }, 'cli-bridge: install route'))
+      // 安装进度查询（GET /cli-bridge/install/status?provider=xxx）
+      //
+      // 前端每 ~1.2s 拉一次，拿到 phase/tail/elapsedMs 渲染进度条。
+      // 任务不存在返回 { ok:true, job:null }（不是 404）—— 前端据此停止轮询。
+      webCtx.effect(() => ws.register({
+        kind: 'exact', path: '/cli-bridge/install/status',
+        handler: (req, res) => {
+          const u = String((req && req.url) || '')
+          const q = u.indexOf('?') >= 0 ? u.slice(u.indexOf('?') + 1) : ''
+          const params = new URLSearchParams(q)
+          const provider = String(params.get('provider') || '')
+          if (!provider) { jsonRes(res, 200, { ok: false, error: 'provider 必填' }); return }
+          jsonRes(res, 200, { ok: true, provider, job: jobSnapshot(provider) })
+        }
+      }, 'cli-bridge: install status route'))
     })
   }
 }
@@ -683,6 +730,40 @@ export function apply(ctx) {
 let quotaCache = { at: 0, data: null }
 
 /** 版本总览缓存（60s）：面板反复打开时不必每次都 spawn 14 个进程。 */
+
+/**
+ * 安装/升级任务表（provider id → 任务状态）。
+ *
+ * 为什么需要它：npm 全局安装与官方脚本下载都可能跑几分钟。如果 POST 直接等
+ * 到底再返回，前端只能显示一个转圈的按钮，用户不知道是卡住了还是还在跑。
+ * 改成「启动即返回 + 轮询状态」，就能显示真实的安装阶段与输出尾部。
+ */
+const installJobs = Object.create(null)
+
+/**
+ * 把内部任务状态压成一个只读快照（前端轮询用）。
+ *
+ * 刻意不返回 ChildProcess 句柄：跨请求传进程对象既没必要也不安全。
+ * elapsedMs 让前端能显示「已用 3:42」这类可感知的进度。
+ */
+function jobSnapshot(provider) {
+  const j = installJobs[provider]
+  if (!j) return null
+  const now = Date.now()
+  return {
+    provider,
+    phase: j.phase,
+    display: j.display || '',
+    tail: j.tail || '',
+    ok: j.ok,
+    error: j.error || null,
+    basedOn: j.basedOn || null,
+    detail: j.detail || null,
+    bin: j.bin || null,
+    note: j.note || null,
+    elapsedMs: (j.finishedAt || now) - (j.startedAt || now)
+  }
+}
 let versionsCache = { at: 0, data: null }
 
 /**

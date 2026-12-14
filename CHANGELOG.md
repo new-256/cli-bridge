@@ -9,6 +9,70 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.0] - 2026-12-15
+
+### Added（总设置页改为可拖拽卡片，安装带进度条）
+
+按你的要求重做：
+
+**1. 一张卡装下所有信息**
+
+每家 CLI 一张卡片，卡内含：
+
+| 区域 | 内容 |
+| --- | --- |
+| 头部 | 拖动柄 `⋮⋮` · 名称 · 启用开关 |
+| 版本 | 当前版本 / `旧 → 新` / 未安装 |
+| 协议 | `ACP`（实心=已握手）/ `ACP?`（虚线=文档依据）/ `exec` / `无` |
+| 进度 | 安装中显示流动进度条 + 已用秒数 + 实时输出尾部 |
+| 操作 | 安装 / 升级 / ✓已就绪 / 需手动安装 |
+
+**2. 卡片可拖动排序**
+
+用原生 HTML5 draggable，不引第三方库（零依赖红线）。拖动结果直接写进
+**调度优先级**（与 ↑↓ 同一个 `ord` 字段）——「拖动」和「上下移」不是两套机制，
+否则两者会互相覆盖。拖动时被拖卡降透明度、目标位显示虚线高亮。
+
+**3. 安装进度条（解决「长时间没反应」）**
+
+之前安装是**同步等待**：点下去后前端只有一个转圈的按钮，cursor 这类要跑几分钟的
+安装看起来就像卡死了。
+
+改为**异步任务 + 轮询**：
+- `POST /cli-bridge/install` 立刻返回，后台跑子进程
+- 新增 `GET /cli-bridge/install/status?provider=xxx`
+- 前端每 1.2s 拉一次，显示真实阶段、已用时间、输出尾部
+- 超时从 5 分钟放宽到 15 分钟（官方脚本下载 + 慢网络）
+- 装完自动让版本缓存失效，立刻看到新版本
+
+进度条用**不确定态流动条纹**而不是假百分比 —— 安装没有可算的进度，
+编一个 0~100% 只会骗人。
+
+### Fixed（AGY 判成「无官方渠道」是错的）
+
+查官方文档后确认：**Antigravity CLI 有官方安装器**，四种渠道：
+
+```
+winget install Google.AntigravityCLI          ← Windows 推荐
+irm https://antigravity.google/cli/install.ps1 | iex
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+brew install --cask antigravity-cli
+```
+
+官方 GitHub：`github.com/google-antigravity/antigravity-cli`
+
+之前写 `manual`（"只能装桌面版"）是错的 —— 它**不是 npm 包**，但是编译好的
+二进制，有自己的安装器。现已改为 `winget` 方式，并声明 `versionSource:null`
+（不在 npm 上，没有可比的中央版本源，不谎报「有更新」）。
+
+同时补全探测路径：桌面版 `%LOCALAPPDATA%\agy\bin\agy.exe` 与官方脚本
+`~/.local/bin/agy` 两种落点都能识别。**本机实测探测到 1.5.30**。
+
+### 测试
+788 tests / 785 pass / 0 fail / 3 skip。新增两条 agy 相关闸门：
+- agy 必须有官方 winget 安装渠道
+- 探测名必须同时覆盖桌面版与官方 CLI 两种落点
+
 ## [0.7.1] - 2026-12-15
 
 ### Fixed（点击安装 Qoder 提示失败，但实际装成功了）

@@ -595,6 +595,31 @@ function nowIso() { return new Date().toISOString() }
  * @param {unknown} raw
  * @returns {string} 归一后的清单（空串表示未设置）
  */
+/**
+ * agy 的版本探测名清单。
+ *
+ * 覆盖两种真实安装形态：
+ *   • 桌面版自带：%LOCALAPPDATA%\agy\bin\agy.exe（本机实测）
+ *   • 官方 CLI 安装脚本：~/.local/bin/agy（install.ps1 的落点）
+ * 只写裸名 agy 会漏掉桌面版（它不一定进 PATH）。
+ */
+function buildAgyProbeNames() {
+  const out = []
+  const e = (typeof process !== "undefined" && process.env) || {}
+  const local = String(e.LOCALAPPDATA || "")
+  if (local) {
+    out.push(local + "\\agy\\bin\\agy.exe")
+    out.push(local + "\\agy\\bin\\agy")
+  }
+  const home = String(e.USERPROFILE || e.HOME || "")
+  if (home) {
+    out.push(home + "\\.local\\bin\\agy.exe")
+    out.push(home + "\\.local\\bin\\agy")
+  }
+  out.push("agy")
+  return out
+}
+
 function normalizeBackupModels(raw) {
   if (Array.isArray(raw)) raw = raw.join(',')
   const text = typeof raw === 'string' ? raw : ''
@@ -945,13 +970,39 @@ function defineProvider (deps = {}) {
     // 它是 Antigravity 桌面应用自带的 CLI。所以这里声明为 manual：
     // 面板会显示安装说明而不是一个点了会失败的命令 —— 给一条必然失败的命令
     // 比明说「要手动装」更糟。
+    /**
+     * agy 的安装方式。
+     *
+     * ⚠ 事实修正（2026-12-15 查官方文档）：之前写「没有独立安装渠道、只能手动装桌面版」
+     * 是**错的**。Antigravity CLI 有自己的官方安装器，四种渠道：
+     *   Windows winget : winget install Google.AntigravityCLI
+     *   Windows 脚本   : irm https://antigravity.google/cli/install.ps1 | iex
+     *   macOS/Linux    : curl -fsSL https://antigravity.google/cli/install.sh | bash
+     *   Homebrew       : brew install --cask antigravity-cli
+     *
+     * 它**不是 npm 包**（是编译好的二进制），所以版本比较也没有 npm 源 ——
+     * 声明 versionSource:null，面板只显示本地版本、不谎报「有更新」。
+     *
+     * 官方 GitHub：https://github.com/google-antigravity/antigravity-cli
+     */
     install: {
-      kind: 'manual',
+      kind: 'winget',
+      package: 'Google.AntigravityCLI',
       bin: 'agy',
-      note: 'agy 随 Antigravity 桌面应用分发，没有独立的 npm 包。请安装 Antigravity 桌面版'
-        + '（安装后 CLI 位于 %LOCALAPPDATA%\\agy\\bin\\agy.exe），或已安装时在设置里填「可执行文件路径」。'
+      note: 'Antigravity CLI 官方安装器（winget 包 Google.AntigravityCLI）。'
+        + '也支持 irm https://antigravity.google/cli/install.ps1 | iex。'
         + '装好后在终端运行一次 agy 完成 OAuth 登录，额度与模型接口才可用。'
     },
+    /** agy 是编译二进制，不在 npm 上 —— 没有可比的中央版本源。 */
+    versionSource: null,
+    /**
+     * 版本探测名 —— 覆盖 agy 的多种安装落点。
+     *
+     * 实测（2026-12-15）：本机是桌面版自带的 %LOCALAPPDATA%\agy\bin\agy.exe；
+     * 而官方 CLI 安装脚本（install.ps1）会放到 ~/.local/bin/agy。
+     * 两种都要能找到，否则「装了却显示未安装」。
+     */
+    versionProbeNames: buildAgyProbeNames(),
     settings: {
       keys: ['backupModels'],
       defaults: () => ({ backupModels: '' }),
