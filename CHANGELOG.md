@@ -9,6 +9,44 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.2] - 2026-12-15
+
+### Fixed（总设置页的 CLI 卡片一张都不显示）
+
+**现象**：卡片区显示「没有可探测的 CLI」「已安装 0 家」，看起来像功能没做，
+但版本路由和 17 家的数据其实都正常。
+
+**根因**：`react.useState` 返回的是 **`[state, setState]` 数组**，不是对象。
+我写成了：
+
+```js
+const st = react.useState({ phase: 'idle', rows: null, err: null })
+const rows = st.rows          // ✗ 恒为 undefined
+const set = st[1]             // ✓ 这个是对的
+```
+
+于是 `rows` 永远是 `undefined`，`list` 永远为空，卡片一张都渲染不出来。
+
+**这类错误的可怕之处在于它完全安静**：不抛异常、不报 warning、
+console 干净，只是什么都不显示 —— 看起来像数据没返回。
+同样的问题还有 `st.phase` 与 `st.err`（共 4 处）。
+
+修法：`const state = st[0]`，所有属性访问改为 `state.rows` / `state.phase` / `state.err`。
+
+### Added（新闸门，专防这一类）
+
+`tests/keystone/client-state.test.mjs`：
+
+1. **扫描全部 `react.useState` 变量**，禁止以 `X.属性` 形式访问
+   （只能是 `X[0]` / `X[1]`），注释除外
+2. `CliCards` 必须从 `st[0]` 取 state、`rows` 必须来自 `state.rows`
+3. 数组型 state（`jobs` / `drag`）必须用下标访问
+
+已用变异测试确认有效：把 `state.rows` 改回 `st.rows` 立即报错。
+
+### 测试
+791 tests / 788 pass / 0 fail / 3 skip。
+
 ## [0.8.1] - 2026-12-15
 
 ### ACP 全量实测：11 / 13 握手通过

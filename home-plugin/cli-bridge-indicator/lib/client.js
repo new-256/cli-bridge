@@ -584,9 +584,14 @@ window.__ModuleLoader__.load({
     //   4. 安装走异步任务 + 轮询，卡片内显示进度条与实时输出尾部。
     function CliCards(props) {
       const zh = (function () { try { return String(navigator.language || "").toLowerCase().indexOf("zh") === 0; } catch (e) { return false; } })();
-      const st = react.useState({ phase: "idle", rows: null, err: null });
-      const rows = st.rows;
-      const set = st[1];
+        const st = react.useState({ phase: "idle", rows: null, err: null });
+        // ⚠ react.useState 返回的是 [state, setState] **数组**，不是对象。
+        // 之前写成 st.rows，恒为 undefined —— rows 永远为空，
+        // 于是卡片一张都渲染不出来，面板只显示「没有可探测的 CLI」。
+        // 这种错误不报错、不警告，只是安静地什么都不显示。
+        const state = st[0];
+        const set = st[1];
+        const rows = state.rows;
 
       // 每家的安装任务状态：{ [provider]: { phase, tail, elapsedMs, ok, error } }
       const jobs = react.useState({});
@@ -607,7 +612,7 @@ window.__ModuleLoader__.load({
           })
           .catch(function (e) { set({ phase: "done", rows: null, err: String(e && e.message || e) }); });
       };
-      react.useEffect(function () { if (!rows && st.phase === "idle") load(false); }, []);
+      react.useEffect(function () { if (!rows && state.phase === "idle") load(false); }, []);
 
       // 轮询某家的安装进度。任务结束后停止并刷新版本。
       const poll = function (id) {
@@ -691,10 +696,10 @@ window.__ModuleLoader__.load({
                    + (outdated ? ", " + outdated + " upgradeable" : "")
                    + (absent ? ", " + absent + " missing" : "")))),
           react.createElement("button", {
-            type: "button", className: "clbs-btn", disabled: st.phase === "loading",
+            type: "button", className: "clbs-btn", disabled: state.phase === "loading",
             onClick: function () { load(true); }
-          }, st.phase === "loading" ? (zh ? "探测中…" : "probing…") : (zh ? "重新探测" : "Re-probe"))),
-        st.err ? react.createElement("div", { className: "clbs-msg clbs-msg-err" }, st.err) : null,
+          }, state.phase === "loading" ? (zh ? "探测中…" : "probing…") : (zh ? "重新探测" : "Re-probe"))),
+        state.err ? react.createElement("div", { className: "clbs-msg clbs-msg-err" }, state.err) : null,
         react.createElement("div", { className: "clbs-cli-grid" },
           list.map(function (r, idx) {
             const job = jobMap[r.id];
@@ -777,7 +782,7 @@ window.__ModuleLoader__.load({
               // 底部操作
               react.createElement("div", { className: "clbs-cli-ft" }, btn));
           })),
-        list.length === 0 && st.phase !== "loading"
+        list.length === 0 && state.phase !== "loading"
           ? react.createElement("div", { className: "clbs-note" }, zh ? "没有可探测的 CLI。" : "No CLIs to probe.")
           : null);
     }
