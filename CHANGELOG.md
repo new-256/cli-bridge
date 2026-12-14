@@ -9,6 +9,46 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.5.1] - 2026-12-15
+
+### Added
+- **每家 CLI 的一键安装按钮**（12 家）。声明写在 provider 描述符的 `install` 字段，
+  执行逻辑在 `core/install-kit.mjs`，前端只渲染与展示 —— 命令文本不在客户端硬编码，
+  改安装方式不用碰 UI。
+
+| CLI | 安装方式 |
+| --- | --- |
+| codebuddy / claude / codex / qwen / pi / dsh / cursor / mimo / minimax / opencode | `npm i -g <官方包名>` |
+| qoder | 官方脚本 `irm https://qoder.com/install.ps1 \| iex` |
+| agy | 手动（随 Antigravity 桌面版分发，无 npm 包） |
+| zcode / trae | **不给按钮**（无 CLI） |
+
+  设计要点：
+  - 只有用户点按钮才执行，**绝不自动安装**。
+  - 结果必须回显**实际命令行**与输出尾部 —— 失败时能自己复核，而不是「请重试」。
+  - 成功判定区分「按输出」（`added N packages`）与「按退出码」，不把后者伪装成确定成功。
+  - `agy` 是 manual：给一条必然失败的命令比明说「要手动装」更糟。
+
+### Fixed
+- **ZCode 被误判为「已安装但探测不到」**。经用户确认与本机核实：ZCode **只有桌面
+  客户端，没有 CLI**（`%APPDATA%\ZCode` 与 `~/.zcode` 都是 Electron 数据目录，
+  PATH 与 npm 上都没有 zcode）。现在与 trae 同构：`buildArgv` 抛错、
+  `zcode_run` 返回 `ZCODE_NO_CLI` 并说明原因，但仍能报告「客户端已安装」。
+
+- **minimax 的安装包名之前写错了**。0.5.0 里我写的 `@minimax/mcode` **在 npm 上不存在**。
+  实测正确包名是 **`@minimax-ai/code`**（其 bin 名正是 `mcode`）。
+
+- **Qoder 的探测路径**：补上官方安装方式。Qoder CLI 需单独安装（桌面版不含），
+  安装后二进制名为 `qodercli`。
+
+- **codex.mjs 超 600 行红线**：实际 607 行（`Get-Content` 少算了 7 行）。
+  把三工具 inputSchema 拆到 `providers/codex-schemas.mjs`，回到 571 行。
+
+### 测试
+759 tests / 756 pass / 0 fail / 3 skip。一键安装做过真机验证：
+实际执行 `npm i -g @anthropic-ai/claude-code` → `added 7 packages, and changed 2 packages`，
+输出信号被正确识别为「按输出判定」。
+
 ## [0.5.0] - 2026-12-14
 
 ### Added（补齐参照项目的 6 家 CLI，8 → 14 家）

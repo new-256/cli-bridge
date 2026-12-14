@@ -423,6 +423,14 @@ export default function defineProvider(deps = {}) {
 
     // 设置分区（契约 §3）：keystone 统一文件 {codebuddy:{...}}；旧扁平文件的字段
     // 级迁移由 keystone LEGACY_SOURCES 承担（字段名逐字相同）。
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@tencent-ai/codebuddy-code',
+      bin: 'codebuddy',
+      note: "腾讯 CodeBuddy Code 官方 npm 包。安装后需在终端运行一次 codebuddy 完成登录。"
+    },
     settings: {
       keys: SETTINGS_KEYS,
       // WorkBuddy 面已移除，codebuddyEnToken 不再有任何用途，从 secretKeys 摘掉。

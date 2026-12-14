@@ -155,6 +155,14 @@ export default function definePi(deps) {
       }
     },
 
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@mariozechner/pi-coding-agent',
+      bin: 'pi',
+      note: "Pi 官方 npm 包。安装后需配置模型 provider 凭据。"
+    },
     settings: {
       keys: ['binPath', 'defaultModel', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', backupModels: '' }),

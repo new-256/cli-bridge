@@ -42,7 +42,7 @@ import * as cursorMcp from './providers/cursor.mjs'
 import * as traeMcp from './providers/trae.mjs'
 
 const SERVER_NAME = 'cli-bridge-mcp'
-const SERVER_VERSION = '0.5.0'
+const SERVER_VERSION = '0.5.1'
 const PROTOCOL = '2024-11-05'
 
 const PROVIDERS = [

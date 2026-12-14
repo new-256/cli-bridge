@@ -143,6 +143,14 @@ export default function defineQwen(deps) {
       return out
     },
 
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@qwen-code/qwen-code',
+      bin: 'qwen',
+      note: "Qwen Code 官方 npm 包。"
+    },
     settings: {
       // keys = 值字段名清单（归一/持久化用）；meta() = 面板渲染用的字段描述。
       // 两者分开是因为：keys 决定「存什么」，meta 决定「怎么显示」。

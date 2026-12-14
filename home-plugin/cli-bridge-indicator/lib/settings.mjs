@@ -222,9 +222,12 @@ export function settingsView(io) {
     for (const k of Object.keys(view.values)) {
       if (sec.indexOf(k) >= 0) { view.secrets[k] = maskToken(view.values[k]); delete view.values[k] }
     }
-    try { if (d.settings.meta) view.meta = d.settings.meta(o.env) } catch (e) { }
-    try { if (d.settings.diagnose) view.diagnosis = d.settings.diagnose(snap[id], o.env) } catch (e) { }
-    providers[id] = view
+      try { if (d.settings.meta) view.meta = d.settings.meta(o.env) } catch (e) { }
+      try { if (d.settings.diagnose) view.diagnosis = d.settings.diagnose(snap[id], o.env) } catch (e) { }
+      // 一键安装声明透给面板：客户端据此决定是否渲染安装按钮。
+      // 未声明（ZCode/Trae 只有 GUI）就不给按钮 —— 点了必然失败比没按钮更糟。
+      try { if (d.install) view.install = d.install } catch (e) { }
+      providers[id] = view
   }
   const sched = normalizeScheduling(snap[SCHEDULING_SECTION], PROVIDER_IDS)
   const labels = Object.create(null)

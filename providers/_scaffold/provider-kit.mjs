@@ -177,6 +177,9 @@ export function defineProvider(spec, deps) {
     extraTools: Array.isArray(s.extraTools) ? s.extraTools : [],
     settings: s.settings || { keys: [] },
     mcp: s.mcp || { kind: 'none' },
+    // 一键安装声明（core/install-kit.mjs 消费）。未声明 = 不支持一键安装，
+    // 面板据此决定是否渲染安装按钮 —— 不给按钮好过一个点了必然失败的按钮。
+    install: s.install || null,
 
     // 工具执行逻辑：未声明时由调用方（bridge-kit）走通用路径
     runToolLogic: s.runToolLogic || null,

@@ -120,6 +120,14 @@ export default function defineQoder(deps) {
       return { status: ok ? 'ok' : 'FAILED', text: String(text || ''), sessionId: p.sessionId || p.session_id || null, raw: p }
     },
 
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'powershell',
+      script: 'https://qoder.com/install.ps1',
+      bin: 'qodercli',
+      note: "Qoder 官方安装脚本（qoder.com/zh/cli 给出）。安装后二进制名为 qodercli。"
+    },
     settings: {
       keys: ['binPath', 'defaultModel', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', backupModels: '' }),

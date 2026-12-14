@@ -26,6 +26,9 @@ import { existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PROVIDER_IDS, createProvider } from '../../../providers/registry.mjs'
 import { MCP_BRIDGE_STALE_MS, normalizeMcpBridge, projectName } from '../../../core/bridge-kit.mjs'
+// 一键安装：声明在 provider 描述符里（providers/<id>.mjs 的 install 字段），
+// 执行逻辑在这里，UI 只负责点按钮 —— 命令文本不硬编码在客户端。
+import { normalizeInstallSpec, buildInstallCommand, summarizeInstallOutput } from '../../../core/install-kit.mjs'
 import { settingsView, parseSettingsBody, readSettingsFile, writeSettingsFile, SETTINGS_FILE_NAME, effectiveSettings, schedulingOf } from './settings.mjs'
 import { declareBridgePresets } from './preset-declarations.mjs'
 
@@ -471,6 +474,111 @@ export function apply(ctx) {
         kind: 'exact', path: '/agy-indicator/quota',
         handler: async (req, res) => { agyQuota(res); }
       }, 'cli-bridge: agy quota route'))
+      // 一键安装（POST /cli-bridge/install { provider, dryRun? }）
+      //
+      // 只在用户**显式点按钮**时才跑，绝不在挂载时自动执行。
+      // 返回里必须带实际命令行与输出尾部：安装失败时要让人能自己复核，
+      // 而不是给一句「安装失败，请重试」。
+      webCtx.effect(() => ws.register({
+        kind: 'exact', path: '/cli-bridge/install',
+        handler: (req, res) => {
+          const method = String((req && req.method) || 'GET').toUpperCase()
+          if (method !== 'POST') { jsonRes(res, 405, { error: 'method not allowed' }); return }
+          readBody(req, 8 * 1024).then(async (text) => {
+            let body = {}
+            try { body = JSON.parse(text || '{}') || {} } catch (e) {
+              jsonRes(res, 200, { ok: false, error: 'request body is not valid JSON' }); return
+            }
+            const provider = String(body.provider || '')
+            const dryRun = body.dryRun === true
+            if (!provider || PROVIDER_IDS.indexOf(provider) < 0) {
+              jsonRes(res, 200, { ok: false, provider, error: 'unknown provider ' + JSON.stringify(provider) })
+              return
+            }
+            let d = null
+            try {
+              const nodeChild = await import('node:child_process')
+              const nodeFs = await import('node:fs')
+              d = createProvider(provider, { env: process.env, process, nodeChild, nodeFs })
+            } catch (e) {
+              jsonRes(res, 200, { ok: false, provider, error: 'provider load failed: ' + String(e && e.message || e) })
+              return
+            }
+            let spec = null
+            try {
+              spec = normalizeInstallSpec(d && d.install)
+            } catch (e) {
+              jsonRes(res, 200, { ok: false, provider, error: String(e && e.message || e) })
+              return
+            }
+            if (!spec) {
+              // 没有安装声明的 provider（ZCode / Trae 只有 GUI）—— 明确说明，不给假按钮。
+              jsonRes(res, 200, {
+                ok: false, provider, supported: false,
+                error: 'provider "' + provider + '" 没有声明一键安装方式（它可能只有 GUI，没有可安装的 CLI）。'
+              })
+              return
+            }
+            let cmd = null
+            try {
+              cmd = buildInstallCommand(spec, process.env)
+            } catch (e) {
+              jsonRes(res, 200, { ok: false, provider, error: String(e && e.message || e) })
+              return
+            }
+            // manual：不执行，只把说明带回去让面板展示。
+            if (cmd.manual || !cmd.argv) {
+              jsonRes(res, 200, {
+                ok: false, provider, supported: true, manual: true,
+                display: cmd.display, note: spec.note || ''
+              })
+              return
+            }
+            if (dryRun) {
+              jsonRes(res, 200, { ok: true, provider, dryRun: true, display: cmd.display, note: spec.note || '' })
+              return
+            }
+            // 真执行。超时 300s：npm 全局装在慢网络下可能要一两分钟。
+            const nodeChild = await import('node:child_process')
+            const out = await new Promise((resolve) => {
+              let child = null
+              const timer = setTimeout(() => {
+                try { child && child.kill() } catch (e) { /* ignore */ }
+                resolve({ code: -1, stdout: '', stderr: '安装超时（300s）' })
+              }, 300000)
+              try {
+                child = nodeChild.spawn(cmd.argv[0], cmd.argv.slice(1), {
+                  cwd: process.env.USERPROFILE || process.cwd(),
+                  stdio: ['ignore', 'pipe', 'pipe'],
+                  windowsHide: true,
+                  shell: cmd.shell === true
+                })
+              } catch (e) {
+                clearTimeout(timer)
+                resolve({ code: -1, stdout: '', stderr: 'spawn: ' + String(e && e.message || e) })
+                return
+              }
+              let so = ''
+              let se = ''
+              child.stdout.on('data', (b) => { so += b })
+              child.stderr.on('data', (b) => { se += b })
+              child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, stdout: so, stderr: se + '\nspawn: ' + String(e && e.message || e) }) })
+              child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout: so, stderr: se }) })
+            })
+            const summary = summarizeInstallOutput(out.stdout, out.stderr, out.code)
+            jsonRes(res, 200, {
+              ok: summary.ok,
+              provider,
+              display: cmd.display,
+              basedOn: summary.basedOn,
+              detail: summary.detail,
+              tail: summary.tail,
+              bin: spec.bin || null,
+              note: spec.note || ''
+            })
+          }).catch((e) => jsonRes(res, 200, { ok: false, error: String(e && e.message || e) }))
+        }
+      }, 'cli-bridge: install route'))
     })
   }
 }

@@ -124,6 +124,17 @@ window.__ModuleLoader__.load({
       ".clbs-ms-empty{padding:8px;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));text-align:center}",
       ".clbs-ms-orphan{margin-top:4px;padding-top:4px;border-top:1px dashed var(--dsw-alias-border-l1);font-size:11px;color:var(--dsw-alias-state-warning-primary,var(--dsw-alias-label-secondary))}",
       ".clbs-ms-count{margin-top:4px;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));overflow:hidden;text-overflow:ellipsis}",
+      // 一键安装卡：按钮 + 命令回显 + 输出尾部。命令与结果都要可见，
+      // 安装失败时用户能自己复核到底跑了什么、报了什么。
+      ".clbs-install-wrap{margin-top:10px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".clbs-install-h{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);margin-bottom:6px}",
+      ".clbs-install{display:flex;flex-direction:column;gap:6px;align-items:flex-start}",
+      ".clbs-install-btn{font-size:12px}",
+      ".clbs-install-ok{font-size:12px;color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-primary))}",
+      ".clbs-install-err{font-size:12px;color:var(--dsw-alias-state-danger-primary,var(--dsw-alias-label-primary))}",
+      ".clbs-install-note{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-install-cmd{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:4px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);max-width:100%;overflow-x:auto;white-space:nowrap}",
+      ".clbs-install-tail{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;max-height:140px;overflow:auto;margin:0;padding:6px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);max-width:100%;white-space:pre-wrap;word-break:break-all}",
       ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -372,6 +383,63 @@ window.__ModuleLoader__.load({
           busy || (props.label || "拉取可用项")),
         msg ? react.createElement("span", { className: "clbs-refresh-msg" }, msg) : null);
     }
+    // ── 一键安装 ────────────────────────────────────────────────────────────
+    //
+    // 只在用户点按钮时才发请求，绝不自动安装。三种结果都要能看懂：
+    //   1. 执行成功 → 显示实际命令 + 「按输出/按退出码判定」+ 输出尾部
+    //   2. 执行失败 → 同样显示命令与输出尾部（能自己复核，而不是「请重试」）
+    //   3. manual（如 agy 随桌面版分发）→ 不执行，只展示安装说明
+    //
+    // 为什么不把命令文本写在前端：声明在 provider 描述符里（install 字段），
+    // 这里只渲染和展示，改安装方式不用碰前端。
+    function InstallButton(props) {
+      var st = react.useState({ phase: "idle", res: null });
+      var phase = st[0], setPhase = st[1];
+      var res = phase.res !== undefined ? phase.res : null;
+      var run = function () {
+        if (phase.phase === "running") return;
+        setPhase({ phase: "running", res: null });
+        fetch("/cli-bridge/install", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: props.providerId })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          setPhase({ phase: "done", res: j });
+        }).catch(function (e) {
+          setPhase({ phase: "done", res: { ok: false, error: String(e && e.message || e) } });
+        });
+      };
+      var running = phase.phase === "running";
+      var out = [];
+      out.push(react.createElement("button", {
+        key: "__btn", type: "button", className: "clbs-btn clbs-install-btn", disabled: running, onClick: run
+      }, running ? "正在安装…" : (props.label || "一键安装")));
+
+      if (res) {
+        if (res.manual) {
+          out.push(react.createElement("div", { key: "__man", className: "clbs-install-note" },
+            "此 CLI 需要手动安装：" + String(res.note || res.display || "")));
+        } else if (res.ok) {
+          out.push(react.createElement("div", { key: "__ok", className: "clbs-install-ok" },
+            "✓ 安装完成（" + (res.basedOn === "output" ? "按输出" : "按退出码") + "：" + String(res.detail || "") + "）"));
+        } else {
+          out.push(react.createElement("div", { key: "__err", className: "clbs-install-err" },
+            "✗ 安装失败：" + String(res.error || res.detail || "")));
+        }
+        if (res.display) {
+          out.push(react.createElement("div", { key: "__cmd", className: "clbs-install-cmd" }, "$ " + String(res.display)));
+        }
+        if (res.tail) {
+          out.push(react.createElement("pre", { key: "__tail", className: "clbs-install-tail" }, String(res.tail)));
+        }
+        if (res.ok && res.bin) {
+          out.push(react.createElement("div", { key: "__hint", className: "clbs-install-note" },
+            "已安装 " + String(res.bin) + "。若面板仍显示不可用，请刷新页面或重启 DSH 让新的 PATH 生效。"));
+        }
+      }
+      return react.createElement("div", { className: "clbs-install" }, out);
+    }
+
     function Field(props) {
       const f = props.field, val = props.value, onChange = props.onChange, secretState = props.secret;
       // 手动拉取的展示态：拿到后只用它渲染下拉，用户选中仍走正常 onChange→POST 保存。
@@ -568,6 +636,12 @@ window.__ModuleLoader__.load({
         (!props.on) ? react.createElement("div", { className: "clbs-note", style: { marginTop: "8px" } },
             props.zh ? "此 CLI 已在「调度」卡停用：三形态不会注册它的工具/政策段。下方偏好仍会保存并在重新启用后生效。"
                    : "Disabled in the dispatch card: no tools/policy will register. Preferences below are still saved.") : null,
+        // 一键安装：只有 provider 声明了 install 才渲染（ZCode/Trae 无 CLI，不给按钮）。
+        // 判断依据是 view.install（后端从描述符带下来），不在前端硬编码哪些家可装。
+        (view.install) ? react.createElement("div", { className: "clbs-install-wrap" },
+          react.createElement("div", { className: "clbs-install-h" }, "安装"),
+          react.createElement(InstallButton, { providerId: meta.id, label: props.zh ? "一键安装 " + (view.install.bin || meta.label) : "Install " + (view.install.bin || meta.label) }),
+          view.install.note ? react.createElement("div", { className: "clbs-install-note" }, view.install.note) : null) : null,
         (view.diagnosis) ? react.createElement("div", { className: "clbs-diag" },
           react.createElement("div", { className: "clbs-diag-h" }, "诊断"),
           react.createElement("div", { style: { padding: "7px 10px", fontSize: "12px" } }, view.diagnosis)) : null);

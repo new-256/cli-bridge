@@ -283,6 +283,14 @@ export default function defineProvider(deps = {}) {
     }],
 
     // ── 设置分区（契约 §3）───────────────────────────────────────────────────
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@minimax-ai/code',
+      bin: 'mcode',
+      note: "与 mimo 同源：MiniMax Code CLI。"
+    },
     settings: {
       keys: ['binPath', 'defaultModel', 'permission', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', permission: 'full', backupModels: '' }),

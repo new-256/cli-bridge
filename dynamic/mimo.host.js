@@ -909,6 +909,14 @@ function defineProvider (deps = {}) {
     }],
 
     // 设置分区（契约 §3）：keystone 读写/GUI；本处纯逻辑。diagnose/meta 必须同步。
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@minimax-ai/code',
+      bin: 'mcode',
+      note: "MiniMax Code 命令行。注意：桌面版不含 CLI，必须装这个独立包。"
+    },
     settings: {
       keys: ['defaultModel', 'backupModels'],
       defaults: () => ({ defaultModel: '', backupModels: '' }),

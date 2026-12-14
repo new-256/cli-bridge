@@ -939,6 +939,19 @@ function defineProvider (deps = {}) {
 
     // agy 无模型选择字段，只提供「备用模型」清单供用户手动取用（契约 §3）。
     // 用户明确要求：备用模型只是可选清单，失败后**不自动切换**（绝不静默换模型重试）。
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    //
+    // agy 没有官方 npm 包（npm 上的 antigravity / @antigravity/cli 都不是它），
+    // 它是 Antigravity 桌面应用自带的 CLI。所以这里声明为 manual：
+    // 面板会显示安装说明而不是一个点了会失败的命令 —— 给一条必然失败的命令
+    // 比明说「要手动装」更糟。
+    install: {
+      kind: 'manual',
+      bin: 'agy',
+      note: 'agy 随 Antigravity 桌面应用分发，没有独立的 npm 包。请安装 Antigravity 桌面版'
+        + '（安装后 CLI 位于 %LOCALAPPDATA%\\agy\\bin\\agy.exe），或已安装时在设置里填「可执行文件路径」。'
+        + '装好后在终端运行一次 agy 完成 OAuth 登录，额度与模型接口才可用。'
+    },
     settings: {
       keys: ['backupModels'],
       defaults: () => ({ backupModels: '' }),

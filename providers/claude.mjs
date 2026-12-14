@@ -415,6 +415,14 @@ export default function defineProvider(deps = {}) {
     },
 
     // ── 设置分区（契约 §3）─────────────────────────────────────────────────────
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@anthropic-ai/claude-code',
+      bin: 'claude',
+      note: "Anthropic Claude Code 官方 npm 包。安装后需 claude login。"
+    },
     settings: {
       // endpointMode / proxyUrl 必须在 keys + normalize 里，否则面板上能填、
       // 一保存就被丢弃 —— 而 resolveEndpoint() 确实会读它们（proxy/direct/auto

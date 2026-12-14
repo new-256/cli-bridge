@@ -408,6 +408,13 @@ export default function defineProvider(deps = {}) {
     },
 
     // 设置分区：用户可选「用哪个 opencode（exe 路径）」+「默认模型」+「默认 agent」+「备用模型」。
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    install: {
+      kind: 'npm',
+      package: 'opencode-ai',
+      bin: 'opencode',
+      note: 'OpenCode 官方 npm 包。安装后需在终端运行一次 opencode 完成认证。'
+    },
     settings: {
       keys: ['binPath', 'defaultModel', 'defaultAgent', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', defaultAgent: '', backupModels: '' }),

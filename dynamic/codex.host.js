@@ -591,6 +591,8 @@ function createRunner(o) {
 // import { codexSetHost, codexResolveExePrefix, codexExeCandidates, codexReadConfig, codexModelsEndpoint, codexCachedModelOptions, codexCachedLiveModels, codexLiveModels, codexCatalogModels, codexBuiltinModels, codexHomeDir, codexNormalizeBackupModels, codexBackupModelCount, codexLocalModelHint, codexBackupModelsField, codexSandboxApprovalBackupText } from './codex-cli.mjs'
 // import { codexModelsTool } from './codex-models.mjs'
 
+// 三工具 schema 拆到独立片文件（主描述符 600 行红线）。
+// import { RUN_PARAMS, CONTINUE_PARAMS, STATUS_PARAMS } from './codex-schemas.mjs'
 function nowIso() { return new Date().toISOString() }
 
 // 实测枚举（根命令 help + exec help）。
@@ -602,44 +604,6 @@ const REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh']
 // codex-cli 没有 models 子命令，live 清单只能走端点 HTTP —— 排查顺序就围绕端点/凭据写。
 const REFRESH_TIMEOUT_MS = 20000
 const REFRESH_HINT = '排查顺序：① 看 ~/.codex/config.toml 的 [model_providers.<当前 provider>] 里 base_url / experimental_bearer_token（或 auth.json 的 OPENAI_BASE_URL / OPENAI_API_KEY）是否指向可用端点；② 可用 CODEX_BRIDGE_MODELS_URL / CODEX_BRIDGE_MODELS_TOKEN 临时覆盖端点与凭据；③ 再点一次「拉取可用模型」（codex_models 默认 source=live 读的是同一份清单）。'
-
-// ── 三工具 schema ────────────────────────────────────────────────────────────
-const RUN_PARAMS = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['prompt'],
-  properties: {
-    prompt: { type: 'string', description: 'The task instruction for codex. On first dispatch for a topic, include a compact CONTEXT preamble (goal, repo root, key paths, decisions/constraints; point at paths, do not paste file contents — codex reads the repo itself). For follow-ups on the same topic, use codex_continue with latest=true or sessionId (codex keeps the thread context; state only what is new).' },
-    mode: { type: 'string', enum: ['auto', 'plan', 'accept-edits'], description: 'auto follows the DSH plan state; plan = read-only sandbox (no writes), accept-edits = workspace-write. Default auto. An explicit sandboxMode overrides this.' },
-    model: { type: 'string', description: 'Optional codex model id (e.g. "minimax/minimax-m3.1-flash:free"). Omit to use the CLI Bridge settings default, or codex\'s own ~/.codex/config.toml model. Run codex_models first; the server rejects unknown ids with HTTP 400.' },
-    sandboxMode: { type: 'string', enum: ['read-only', 'workspace-write', 'danger-full-access'], description: 'Optional codex sandbox policy (-s). Overrides the mode-derived default and the settings panel value.' },
-    reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh'], description: 'Optional model_reasoning_effort override (-c model_reasoning_effort="…"). Ignored by models that do not support it.' },
-    cwd: { type: 'string', description: 'Working directory for codex (-C, and the spawn cwd). Defaults to the DSH workspace root.' },
-    addDirs: { type: 'array', items: { type: 'string' }, description: 'Extra writable directories (--add-dir). Ignored on resume (codex exec resume has no --add-dir).' },
-    images: { type: 'array', items: { type: 'string' }, description: 'Image files to attach to the prompt (-i).' },
-    timeoutSec: { type: 'integer', description: 'Execution timeout seconds (10-3600, default 900).' },
-    background: { type: 'boolean', description: 'Defaults to true: dispatch returns a jobId immediately; collect with job_output, watch progress with codex_status. Set false to block for the final answer.' }
-  }
-}
-const CONTINUE_PARAMS = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['prompt'],
-  properties: {
-    prompt: { type: 'string', description: 'Follow-up instruction for the ongoing codex thread. State only what is new; codex preserves the thread context.' },
-    sessionId: { type: 'string', description: 'codex thread id to resume (the thread_id from a prior codex_run result).' },
-    latest: { type: 'boolean', description: 'Resume the most recent codex thread in this working directory (exec resume --last) instead of a specific id.' },
-    mode: { type: 'string', enum: ['auto', 'plan', 'accept-edits'], description: 'Execution mode; default auto. On resume codex has no -s flag, so the sandbox is applied via -c sandbox_mode="…".' },
-    model: { type: 'string', description: 'Optional codex model id.' },
-    sandboxMode: { type: 'string', enum: ['read-only', 'workspace-write', 'danger-full-access'], description: 'Optional sandbox policy applied through -c sandbox_mode="…" (resume has no -s).' },
-    reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh'], description: 'Optional model_reasoning_effort override.' },
-    cwd: { type: 'string', description: 'Working directory (spawn cwd only — resume has no -C).' },
-    images: { type: 'array', items: { type: 'string' }, description: 'Image files to attach (-i).' },
-    timeoutSec: { type: 'integer', description: 'Execution timeout seconds (10-3600, default 900).' },
-    background: { type: 'boolean', description: 'Defaults to true: dispatch returns a jobId immediately; collect with job_output, watch progress with codex_status. Set false to block.' }
-  }
-}
-const STATUS_PARAMS = { type: 'object', additionalProperties: false, required: [], properties: { cwd: { type: 'string', description: 'Optional: filter the snapshot to a single project (working directory).' } } }
 
 function defineProvider (deps = {}) {
   const env = deps.env || {}
@@ -975,6 +939,14 @@ function defineProvider (deps = {}) {
       ? [codexModelsTool({ env, deps })]
       : [],
 
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@openai/codex',
+      bin: 'codex',
+      note: "OpenAI Codex CLI 官方 npm 包。"
+    },
     settings: {
       keys: ['binPath', 'defaultModel', 'sandboxMode', 'approvalPolicy', 'backupModels'],
       defaults: () => ({ binPath: '', defaultModel: '', sandboxMode: '', approvalPolicy: '', backupModels: '' }),
@@ -1840,6 +1812,53 @@ function codexModelsTool(ctx) {
     }
   }
 }
+
+// ── inlined from providers/codex-schemas.mjs ──
+// providers/codex-schemas.mjs — codex 三工具的 inputSchema（纯数据）。
+//
+// 从 providers/codex.mjs 拆出：主描述符要留在 600 行红线内（规则 §26）。
+// build 会把 providers/codex-*.mjs 全部内联进 dynamic 沙箱同一作用域，
+// 所以这里直接 export，主文件 import 即可，不需要额外注册。
+//
+// ⚠️ 注释里绝不写出口令标记字面量（build 全局替换会把注释劈开）。
+// ── 三工具 schema ────────────────────────────────────────────────────────────
+const RUN_PARAMS = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['prompt'],
+  properties: {
+    prompt: { type: 'string', description: 'The task instruction for codex. On first dispatch for a topic, include a compact CONTEXT preamble (goal, repo root, key paths, decisions/constraints; point at paths, do not paste file contents — codex reads the repo itself). For follow-ups on the same topic, use codex_continue with latest=true or sessionId (codex keeps the thread context; state only what is new).' },
+    mode: { type: 'string', enum: ['auto', 'plan', 'accept-edits'], description: 'auto follows the DSH plan state; plan = read-only sandbox (no writes), accept-edits = workspace-write. Default auto. An explicit sandboxMode overrides this.' },
+    model: { type: 'string', description: 'Optional codex model id (e.g. "minimax/minimax-m3.1-flash:free"). Omit to use the CLI Bridge settings default, or codex\'s own ~/.codex/config.toml model. Run codex_models first; the server rejects unknown ids with HTTP 400.' },
+    sandboxMode: { type: 'string', enum: ['read-only', 'workspace-write', 'danger-full-access'], description: 'Optional codex sandbox policy (-s). Overrides the mode-derived default and the settings panel value.' },
+    reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh'], description: 'Optional model_reasoning_effort override (-c model_reasoning_effort="…"). Ignored by models that do not support it.' },
+    cwd: { type: 'string', description: 'Working directory for codex (-C, and the spawn cwd). Defaults to the DSH workspace root.' },
+    addDirs: { type: 'array', items: { type: 'string' }, description: 'Extra writable directories (--add-dir). Ignored on resume (codex exec resume has no --add-dir).' },
+    images: { type: 'array', items: { type: 'string' }, description: 'Image files to attach to the prompt (-i).' },
+    timeoutSec: { type: 'integer', description: 'Execution timeout seconds (10-3600, default 900).' },
+    background: { type: 'boolean', description: 'Defaults to true: dispatch returns a jobId immediately; collect with job_output, watch progress with codex_status. Set false to block for the final answer.' }
+  }
+}
+const CONTINUE_PARAMS = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['prompt'],
+  properties: {
+    prompt: { type: 'string', description: 'Follow-up instruction for the ongoing codex thread. State only what is new; codex preserves the thread context.' },
+    sessionId: { type: 'string', description: 'codex thread id to resume (the thread_id from a prior codex_run result).' },
+    latest: { type: 'boolean', description: 'Resume the most recent codex thread in this working directory (exec resume --last) instead of a specific id.' },
+    mode: { type: 'string', enum: ['auto', 'plan', 'accept-edits'], description: 'Execution mode; default auto. On resume codex has no -s flag, so the sandbox is applied via -c sandbox_mode="…".' },
+    model: { type: 'string', description: 'Optional codex model id.' },
+    sandboxMode: { type: 'string', enum: ['read-only', 'workspace-write', 'danger-full-access'], description: 'Optional sandbox policy applied through -c sandbox_mode="…" (resume has no -s).' },
+    reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh'], description: 'Optional model_reasoning_effort override.' },
+    cwd: { type: 'string', description: 'Working directory (spawn cwd only — resume has no -C).' },
+    images: { type: 'array', items: { type: 'string' }, description: 'Image files to attach (-i).' },
+    timeoutSec: { type: 'integer', description: 'Execution timeout seconds (10-3600, default 900).' },
+    background: { type: 'boolean', description: 'Defaults to true: dispatch returns a jobId immediately; collect with job_output, watch progress with codex_status. Set false to block.' }
+  }
+}
+const STATUS_PARAMS = { type: 'object', additionalProperties: false, required: [], properties: { cwd: { type: 'string', description: 'Optional: filter the snapshot to a single project (working directory).' } } }
+
 
 // core/scheduling.mjs — CLI 调度（启用集合 + 调用优先级）单源纯逻辑。
 //

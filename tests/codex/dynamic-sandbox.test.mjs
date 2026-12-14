@@ -150,7 +150,9 @@ test('模板自身禁模块语法与 import.meta（沙箱 new Function 纪律）
 
 test('片文件齐全且按字典序内联（codex.mjs 超红线后的约定）', () => {
   const { frags, src } = buildHostSource()
-  assert.deepEqual(frags, ['codex-cli.mjs', 'codex-models.mjs'])
+    // codex-schemas.mjs 是 0.5.1 拆出的：主描述符曾涨到 607 行（超 600 红线），
+    // 把三工具 inputSchema 挪到独立片文件后回到 571 行。
+    assert.deepEqual(frags, ['codex-cli.mjs', 'codex-models.mjs', 'codex-schemas.mjs'])
   for (const f of frags) assert.ok(src.indexOf('// ── inlined from providers/' + f + ' ──') > 0, f + ' inlined')
   // 主文件若再涨回 600 行以上，这里就是停机闸门。
   assert.ok(readFileSync(join(PROVIDERS, 'codex.mjs'), 'utf8').split(/\r?\n/).length <= 600, 'providers/codex.mjs within 600 physical lines')

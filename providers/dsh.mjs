@@ -117,6 +117,14 @@ export default function defineDsh(deps) {
       }
     },
 
+    // 一键安装声明（core/install-kit.mjs 消费）。
+    // 面板据此渲染「一键安装」按钮；这里是唯一真相，不要在 UI 里硬编码命令。
+    install: {
+      kind: 'npm',
+      package: '@deepseek-ai/dsh',
+      bin: 'dsh',
+      note: "DeepSeek Harness CLI。注意：DSH 桌面版已自带 bin.js，通常不需要单独安装。"
+    },
     settings: {
       keys: ['binPath', 'profile', 'defaultModel', 'backupModels'],
       defaults: () => ({ binPath: '', profile: DEFAULT_PROFILE, defaultModel: '', backupModels: '' }),
