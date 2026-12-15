@@ -9,6 +9,48 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.7] - 2026-12-15
+
+### Fixed（拖动卡片后优先级序号不变）
+
+**根因**：`rankNo` 是从 `props.enabled`（启用集合）的位置算的，不是从
+`props.ord`（优先级顺序）算的。
+
+`enabled` 的数组顺序与拖动无关 —— 它是「勾选时 append、取消时 filter」产生的。
+所以无论怎么拖，名次都不会动。
+
+修法：遍历 `props.ord`，数途经的已启用项即为名次。这也与后端
+`order = priority ∩ enabled` 的派生规则一致（未启用的不占号）。
+
+例：`enabled=[agy,opencode,codex]`、拖动后 `ord=[codex,agy,opencode]`
+→ 名次为 codex #1、agy #2、opencode #3。
+
+### Changed（回到紧凑小卡片，在其上细抠视觉）
+
+0.8.5 把卡片撑大了（280px + padding 12/14 + gap 10），方向偏了 ——
+你要的是「小卡片 + 更好的辨识度」，不是「更大的卡片」。
+
+现在回到紧凑尺寸（240px、padding 9/11、gap 8），但**保留 0.8.5 做对的三件事**：
+
+1. **形状语法分离**：版本=裸等宽文本、协议=小矩形 3px、状态=唯一胶囊
+2. **删掉重复 34 次的「版本」「协议」key 标签**
+3. **不用 opacity 降级**（小字会不可读）
+
+新增的细抠（靠层级而非放大）：
+
+| 改进 | 说明 |
+| --- | --- |
+| 名次挪到**最左**，等宽数字 + 细竖线轨道 | 原来挤在开关旁看不清；现在与开关分离，可纵向扫视 |
+| 名称 12.5px/600 作唯一字重锚点 | 其余 10-11px，层级立刻出来 |
+| 状态芯片 `可更新`/`未安装`/`已停用`/`处理中` | 原来没有，用户得自己比对版本 |
+| 版本落后显示 `0.175.0 → 0.177.4` | 不用记最新版本号 |
+| 拖动柄默认 `opacity: 0`，hover 才显 | 17 个常驻柄是噪声 |
+| 操作按钮移到**右上角**（不再占一整行） | 卡片矮了一行，17 张更紧凑 |
+| 中文明确 `letter-spacing: 0` | 原来被加了字距 |
+
+### 测试
+795 tests / 792 pass / 0 fail / 3 skip。新增「名次必须从 ord 算」闸门。
+
 ## [0.8.6] - 2026-12-15
 
 ### Fixed（provider 详情卡仍用 opacity 降级）

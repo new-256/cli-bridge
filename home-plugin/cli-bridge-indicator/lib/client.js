@@ -150,71 +150,77 @@ window.__ModuleLoader__.load({
 
       // ── CLI 卡片网格（总设置页，2026-12-15）──────────────────────────────
       // 每张卡 = 一家 CLI：头部（拖动柄/名称/启用）→ 版本 → 协议 → 进度 → 操作。
-      // ── CLI 卡片（2026-12-15 按设计评审重构）────────────────────────────
+      // ── CLI 卡片（紧凑版 · 2026-12-15 二次调整）──────────────────────────
       //
-      // 设计原则（评审结论）：
-      //   1. **形状承载语义**：版本=裸等宽文本（数据）、协议=小矩形（类别）、
-      //      状态=唯一胶囊（状态）。形状本身就是前注意特征，比只靠颜色可靠。
-      //   2. **层级**：名称 13/600 是唯一字重锚点；其余信息降到 11-12 且更淡。
-      //   3. **不再有 10px 承载有意义文本**；中文不加 letter-spacing。
-      //   4. 弱化不用 opacity（小字再降透明度会让对比度不达标）。
-      ".clbs-cli-wrap{display:flex;flex-direction:column;gap:10px}",
-      ".clbs-cli-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}",
+      // 方向：**保持小卡片尺寸**，靠层级与形状提升辨识度，而不是把卡片放大。
+      //
+      // 层级手段（不靠放大尺寸）：
+      //   - 名称是唯一的 600 字重 + 唯一 12.5px，其余降到 11 并更淡
+      //   - 形状分离：版本=裸等宽文本、协议=小矩形、状态=唯一胶囊
+      //   - 留白有节奏：标题后 3px、组间 8px（不是均匀 gap）
+      //   - 名次用左侧细轨道 + 等宽数字，与开关分离
+      ".clbs-cli-wrap{display:flex;flex-direction:column;gap:8px}",
+      ".clbs-cli-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}",
       ".clbs-cli-title{font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary)}",
       ".clbs-cli-sub{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:2px}",
-      ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}",
-      // 卡片：三档间距（标题 4 / 组间 10），圆角 10
-      ".clbs-cli-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s}",
-      ".clbs-cli-card:hover{border-color:var(--dsw-alias-border-l2);box-shadow:0 2px 8px rgba(0,0,0,.06)}",
-      // 停用态：降表面与文字，不整卡降透明
+      // 紧凑网格：回到 240px，但 gap 收到 8
+      ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}",
+      // 卡片：紧凑 padding，圆角 8
+      ".clbs-cli-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s,background .12s}",
+      ".clbs-cli-card:hover{border-color:var(--dsw-alias-border-l2);box-shadow:0 2px 6px rgba(0,0,0,.05)}",
+      // 停用：不降透明度（小字会不可读），改表面 + 名称降级
       ".clbs-cli-card-off{background:transparent}",
       ".clbs-cli-card-off .clbs-cli-name{color:var(--dsw-alias-label-secondary)}",
-      ".clbs-cli-dragging{opacity:.45;cursor:grabbing}",
+      ".clbs-cli-card-off .clbs-cli-ver{opacity:1;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-dragging{opacity:.4;cursor:grabbing}",
       ".clbs-cli-over{border-color:var(--dsw-alias-state-info-primary,#3b82f6);border-style:dashed}",
-      ".clbs-cli-hd{display:flex;align-items:center;gap:6px;min-width:0}",
-      // 拖动柄：默认半透明，hover 卡片才明显（17 个常驻柄是噪声）
-      ".clbs-cli-grip{font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.35;cursor:grab;user-select:none;letter-spacing:-1px;flex:none}",
-      ".clbs-cli-card:hover .clbs-cli-grip{opacity:.8}",
-      // 名称是唯一 600 字重、13px —— 扫视时的落点
-      ".clbs-cli-name{font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}",
-      ".clbs-cli-toggle{display:flex;align-items:center;gap:4px;flex:none;cursor:pointer;user-select:none}",
-      ".clbs-cli-onoff{font-size:11px;font-weight:500;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums;min-width:0}",
-      // 状态芯片：**全卡唯一胶囊形状** + 前导圆点（灰度下也能分辨）
-      ".clbs-cli-st{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:16px;font-weight:600;flex:none;white-space:nowrap}",
-      ".clbs-cli-st::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}",
+      // 头部一行：名次 · 名称 · 状态芯片 · 开关
+      ".clbs-cli-hd{display:flex;align-items:center;gap:5px;min-width:0}",
+      // 名次：等宽数字 + 左侧细竖线（轨道），可扫视又不抢名称的位置
+      ".clbs-cli-rank{flex:none;display:inline-flex;align-items:center;gap:3px;font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1;font-weight:600;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums;padding-left:4px;border-left:2px solid var(--dsw-alias-border-l2)}",
+      ".clbs-cli-rank-off{border-left-color:transparent;color:var(--dsw-alias-border-l2)}",
+      // 名称：唯一 600 字重锚点
+      ".clbs-cli-name{font-size:12.5px;line-height:17px;font-weight:600;color:var(--dsw-alias-label-primary);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}",
+      // 拖动柄：默认极淡，hover 才显形（17 个常驻柄是噪声）
+      ".clbs-cli-grip{flex:none;font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:0;cursor:grab;user-select:none;letter-spacing:-1px;transition:opacity .12s}",
+      ".clbs-cli-card:hover .clbs-cli-grip{opacity:.55}",
+      ".clbs-cli-toggle{display:flex;align-items:center;flex:none;cursor:pointer;user-select:none}",
+      ".clbs-cli-onoff{display:none}",
+      // 状态芯片：全卡唯一胶囊 + 前导圆点（灰度下也能分辨）
+      ".clbs-cli-st{display:inline-flex;align-items:center;gap:3px;height:15px;padding:0 5px;border-radius:999px;font-size:10px;line-height:13px;font-weight:600;flex:none;white-space:nowrap}",
+      ".clbs-cli-st::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}",
       ".clbs-cli-st-out{background:var(--dsw-alias-state-warning-bg,rgba(217,119,6,.14));color:var(--dsw-alias-state-warning-primary,#b45309)}",
       ".clbs-cli-st-none{background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary)}",
       ".clbs-cli-st-off{background:transparent;border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
       ".clbs-cli-st-busy{background:var(--dsw-alias-state-info-bg,rgba(59,130,246,.14));color:var(--dsw-alias-state-info-primary,#2563eb)}",
-      // 版本 + 协议同行：版本是裸等宽文本（无容器），协议是小矩形
-      ".clbs-cli-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;line-height:16px}",
-      ".clbs-cli-ver{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);letter-spacing:0}",
-      ".clbs-cli-ver-out{color:var(--dsw-alias-label-primary)}",
-      ".clbs-cli-ver-none{font-family:inherit;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-ver-arrow{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-protos{display:inline-flex;gap:4px;margin-left:auto;flex:none}",
-      // 协议标签：矩形 4px 圆角（**不是**胶囊），11px/600
-      ".clbs-proto{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.01em}",
+      // 第二行：版本（裸等宽）→ 新版 → 协议（小矩形，右对齐）
+      ".clbs-cli-meta{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;min-width:0}",
+      ".clbs-cli-ver{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;font-size:11px;line-height:15px;font-weight:500;color:var(--dsw-alias-label-secondary);letter-spacing:0;flex:none}",
+      ".clbs-cli-ver-out{color:var(--dsw-alias-label-primary);font-weight:600}",
+      ".clbs-cli-ver-none{font-family:inherit;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:400}",
+      ".clbs-cli-ver-arrow{font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:15px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));flex:none}",
+      ".clbs-cli-protos{display:inline-flex;gap:3px;margin-left:auto;flex:none}",
+      // 协议：矩形 3px 圆角（不是胶囊），10px/600
+      ".clbs-proto{display:inline-flex;align-items:center;height:15px;padding:0 4px;border-radius:3px;font-size:10px;line-height:13px;font-weight:600;letter-spacing:.01em}",
       ".clbs-proto-acp{background:var(--dsw-alias-state-success-bg,rgba(16,185,129,.12));border:1px solid var(--dsw-alias-state-success-primary,#0f9d76);color:var(--dsw-alias-state-success-primary,#0f9d76)}",
-      // 未验证：虚线 + ? 符号（不只靠颜色）
       ".clbs-proto-unverified{background:transparent;border:1px dashed var(--dsw-alias-state-warning-primary,#b45309);color:var(--dsw-alias-state-warning-primary,#b45309)}",
       ".clbs-proto-exec{background:var(--dsw-alias-bg-l2);border:1px solid transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:500}",
       ".clbs-proto-none{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:400;padding:0}",
       // 进度
-      ".clbs-cli-prog{display:flex;flex-direction:column;gap:4px}",
-      ".clbs-cli-bar{height:4px;border-radius:2px;background:var(--dsw-alias-bg-l2);overflow:hidden}",
+      ".clbs-cli-prog{display:flex;flex-direction:column;gap:3px}",
+      ".clbs-cli-bar{height:3px;border-radius:2px;background:var(--dsw-alias-bg-l2);overflow:hidden}",
       ".clbs-cli-bar-indet{height:100%;width:38%;border-radius:2px;background:var(--dsw-alias-state-info-primary,#3b82f6);animation:clbs-indet 1.15s ease-in-out infinite}",
       "@keyframes clbs-indet{0%{transform:translateX(-105%)}100%{transform:translateX(300%)}}",
-      ".clbs-cli-prog-meta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-tail{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;max-height:72px;overflow:auto;margin:0;padding:6px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}",
-      ".clbs-cli-result{font-size:12px;line-height:16px;display:flex;flex-direction:column;gap:4px}",
+      ".clbs-cli-prog-meta{font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-tail{font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.4;max-height:64px;overflow:auto;margin:0;padding:4px 6px;border-radius:3px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}",
+      ".clbs-cli-result{font-size:11px;line-height:15px;display:flex;flex-direction:column;gap:3px}",
       ".clbs-cli-result.ok{color:var(--dsw-alias-state-success-primary,#0f9d76)}",
       ".clbs-cli-result.err{color:var(--dsw-alias-state-danger-primary,#dc2626)}",
-      // 操作行：按钮右对齐（原来居中导致眼动呈 Z 字）
-      ".clbs-cli-ft{display:flex;align-items:center;justify-content:flex-end;min-height:24px}",
-      ".clbs-cli-btn{font-size:12px;line-height:16px;font-weight:600;height:26px;padding:0 14px;border-radius:6px}",
-      ".clbs-cli-ok{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-manual{font-size:11px;line-height:16px;padding:0 8px;height:20px;display:inline-flex;align-items:center;border-radius:4px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      // 操作：右上角小按钮（不再占独立一行，省高度）
+      ".clbs-cli-ft{position:absolute;right:8px;bottom:7px;display:flex;align-items:center}",
+      ".clbs-cli-btn{font-size:10px;line-height:13px;font-weight:600;height:20px;padding:0 8px;border-radius:4px}",
+      ".clbs-cli-ok{display:none}",
+      ".clbs-cli-manual{font-size:10px;line-height:13px;padding:0 6px;height:17px;display:inline-flex;align-items:center;border-radius:3px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
         // 自动保存状态指示（替代已删除的「保存偏好」按钮）
         ".clbs-autosave{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));display:inline-flex;align-items:center;gap:4px}",
         ".clbs-autosave::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#0f9d76)}",
@@ -784,11 +790,23 @@ window.__ModuleLoader__.load({
             const job = jobMap[r.id];
             const running = job && (job.phase === "running" || job.phase === "starting");
             const done = job && job.phase === "done";
-            const on = !!(props.enabled && props.enabled.indexOf(r.id) >= 0);
-            // 优先级名次：顺序即优先级（第 1 位最高）。调度卡删掉后这里必须显示，
-            // 否则用户看不出拖动改变了什么。
-            const rank = (props.enabled || []).indexOf(r.id);
-            const rankNo = rank >= 0 ? rank + 1 : 0;
+              const on = !!(props.enabled && props.enabled.indexOf(r.id) >= 0);
+              // 优先级名次：顺序即优先级（第 1 位最高）。调度卡删掉后这里必须显示，
+              // 否则用户看不出拖动改变了什么。
+              //
+              // ⚠ 名次必须从 ord（全量优先级顺序）算，不能从 enabled（启用集合）算 ——
+              // enabled 的数组顺序跟拖动无关（追加/过滤产生），拿它排名次会导致
+              // 「拖了卡片、名次纹丝不动」。这是实测发现的 bug。
+              // 名次只在**已启用**的家里连续编号（未启用的不占号，
+              // 与后端 order = priority ∩ enabled 的派生规则一致）。
+              const ordList = Array.isArray(props.ord) ? props.ord : [];
+              let rankNo = 0;
+              if (on) {
+                for (let i = 0; i < ordList.length; i++) {
+                  if (props.enabled.indexOf(ordList[i]) >= 0) rankNo++;
+                  if (ordList[i] === r.id) break;
+                }
+              }
             const supported = props.supported !== false;
             const tr = r.transports || {};
             const isDragging = dragState.from === r.id;
@@ -832,9 +850,14 @@ window.__ModuleLoader__.load({
               //   - 删掉「版本」「协议」两个 key 标签（17×2 次重复 = 纯噪声）
               //   - 版本号是**裸等宽文本**（数据），协议是小矩形标签（类别）
               //   - 胶囊形状只留给状态芯片 —— 形状本身就在说「这是状态」
-              react.createElement("div", { className: "clbs-cli-hd" },
-                react.createElement("span", { className: "clbs-cli-grip", title: zh ? "拖动排序" : "drag to reorder" }, "⋮⋮"),
-                react.createElement("span", { className: "clbs-cli-name" }, r.label || r.id),
+                react.createElement("div", { className: "clbs-cli-hd" },
+                  // 名次在最左：等宽数字 + 细竖线，可扫视且不抢名称位置
+                  react.createElement("span", {
+                    className: "clbs-cli-rank" + (rankNo ? "" : " clbs-cli-rank-off"),
+                    title: rankNo ? (zh ? "调用优先级 #" + rankNo : "priority #" + rankNo) : (zh ? "未启用" : "disabled")
+                  }, rankNo ? String(rankNo) : "—"),
+                  react.createElement("span", { className: "clbs-cli-grip", title: zh ? "拖动排序" : "drag to reorder" }, "⋮⋮"),
+                  react.createElement("span", { className: "clbs-cli-name" }, r.label || r.id),
                 // 状态芯片：全卡唯一胶囊形状 + 前导圆点（不依赖颜色也能分辨）
                 (function () {
                   var chip = null;
@@ -845,13 +868,11 @@ window.__ModuleLoader__.load({
                   if (!chip) return null;
                   return react.createElement("span", { className: "clbs-cli-st clbs-cli-st-" + chip.k }, chip.t);
                 })(),
-                react.createElement("label", { className: "clbs-cli-toggle", title: supported ? (zh ? "启用/停用" : "enable/disable") : (zh ? "当前宿主不支持调度，请重启 DSH" : "host does not support scheduling; restart DSH") },
-                  react.createElement("input", {
-                    type: "checkbox", checked: on, disabled: !props.onToggle || !supported,
-                    onChange: function () { if (props.onToggle && supported) props.onToggle(r.id); }
-                  }),
-                  // 名次只在启用时显示，且退到开关左侧作辅助信息（原来是 "#N 启用" 挤在一起）
-                  react.createElement("span", { className: "clbs-cli-onoff" }, on && rankNo ? "#" + rankNo : ""))),
+                  react.createElement("label", { className: "clbs-cli-toggle", title: supported ? (zh ? "启用/停用" : "enable/disable") : (zh ? "当前宿主不支持调度，请重启 DSH" : "host does not support scheduling; restart DSH") },
+                    react.createElement("input", {
+                      type: "checkbox", checked: on, disabled: !props.onToggle || !supported,
+                      onChange: function () { if (props.onToggle && supported) props.onToggle(r.id); }
+                    }))),
               // 版本 + 协议同一行（信息密度更高，且两者形状不同不会混）
               react.createElement("div", { className: "clbs-cli-meta" },
                 react.createElement("span", {

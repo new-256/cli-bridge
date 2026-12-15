@@ -108,6 +108,24 @@ test('CliCards 必须按 props.ord 排序（否则拖动看起来没保存）', 
     'list 应由 rawList 排序得到，不能直接等于 rows')
 })
 
+test('优先级名次必须从 ord 算，不能从 enabled 算', () => {
+  // 真实事故（2026-12-15）：rankNo 用 (props.enabled).indexOf(id) 计算，
+  // 而 enabled 的数组顺序与拖动无关（是追加/过滤产生的），
+  // 于是「拖动卡片后名次纹丝不动」—— 用户看到顺序变了但编号没变。
+  // 正确做法：遍历 props.ord，数途经的已启用项。
+  const src = readFileSync(CLIENT, 'utf8')
+  const fn = sliceFunction(src, 'CliCards')
+  assert.ok(fn, '应存在 CliCards 组件')
+
+  const code = fn.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n')
+  assert.ok(!/const rank = \(props\.enabled/.test(code),
+    '名次不能取自 enabled 的位置（enabled 顺序与拖动无关）')
+  assert.match(code, /const ordList = Array\.isArray\(props\.ord\)/,
+    '应从 props.ord 建立顺序列表')
+  assert.match(code, /for \(let i = 0; i < ordList\.length; i\+\+\)/,
+    '应遍历 ord 累计名次')
+})
+
 test('启用与排序必须即时提交，且失败时回滚', () => {
   const src = readFileSync(CLIENT, 'utf8')
   // 提交函数存在
