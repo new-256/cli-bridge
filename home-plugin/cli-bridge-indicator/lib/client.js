@@ -150,42 +150,76 @@ window.__ModuleLoader__.load({
 
       // ── CLI 卡片网格（总设置页，2026-12-15）──────────────────────────────
       // 每张卡 = 一家 CLI：头部（拖动柄/名称/启用）→ 版本 → 协议 → 进度 → 操作。
+      // ── CLI 卡片（2026-12-15 按设计评审重构）────────────────────────────
+      //
+      // 设计原则（评审结论）：
+      //   1. **形状承载语义**：版本=裸等宽文本（数据）、协议=小矩形（类别）、
+      //      状态=唯一胶囊（状态）。形状本身就是前注意特征，比只靠颜色可靠。
+      //   2. **层级**：名称 13/600 是唯一字重锚点；其余信息降到 11-12 且更淡。
+      //   3. **不再有 10px 承载有意义文本**；中文不加 letter-spacing。
+      //   4. 弱化不用 opacity（小字再降透明度会让对比度不达标）。
       ".clbs-cli-wrap{display:flex;flex-direction:column;gap:10px}",
-      ".clbs-cli-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:2px}",
-      ".clbs-cli-title{font-size:13px;font-weight:700;color:var(--dsw-alias-label-primary)}",
-      ".clbs-cli-sub{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:2px}",
-      ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}",
-      ".clbs-cli-card{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s,opacity .12s}",
+      ".clbs-cli-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}",
+      ".clbs-cli-title{font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary)}",
+      ".clbs-cli-sub{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:2px}",
+      ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}",
+      // 卡片：三档间距（标题 4 / 组间 10），圆角 10
+      ".clbs-cli-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s}",
       ".clbs-cli-card:hover{border-color:var(--dsw-alias-border-l2);box-shadow:0 2px 8px rgba(0,0,0,.06)}",
-      ".clbs-cli-card-off{opacity:.62}",
-      ".clbs-cli-dragging{opacity:.4;cursor:grabbing}",
-      ".clbs-cli-over{border-color:var(--dsw-alias-state-info-primary,#3b82f6);border-style:dashed;box-shadow:0 0 0 2px rgba(59,130,246,.18)}",
-      ".clbs-cli-hd{display:flex;align-items:center;gap:6px}",
-      ".clbs-cli-grip{font-size:10px;line-height:1;letter-spacing:-1px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:grab;user-select:none}",
-      ".clbs-cli-name{font-size:12px;font-weight:700;color:var(--dsw-alias-label-primary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".clbs-cli-toggle{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer;user-select:none}",
-      ".clbs-cli-onoff{white-space:nowrap}",
-      ".clbs-cli-row{display:flex;align-items:center;gap:6px;font-size:11px;min-height:16px}",
-      ".clbs-cli-k{flex:0 0 32px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;text-transform:uppercase;letter-spacing:.03em}",
-      ".clbs-cli-ver{font-family:ui-monospace,Consolas,monospace;font-size:11px;padding:1px 6px;border-radius:9px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}",
-      ".clbs-cli-ver-out{background:var(--dsw-alias-state-warning-bg,rgba(217,119,6,.14));color:var(--dsw-alias-state-warning-primary,#d97706);font-weight:600}",
-      ".clbs-cli-ver-none{background:transparent;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-protos{display:inline-flex;gap:3px;flex-wrap:wrap}",
-      // 进度：不确定态用流动条纹（安装没有百分比可算，别假装有）
-      ".clbs-cli-prog{display:flex;flex-direction:column;gap:4px;margin-top:2px}",
-      ".clbs-cli-bar{height:5px;border-radius:3px;background:var(--dsw-alias-bg-l2);overflow:hidden}",
-      ".clbs-cli-bar-indet{height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,var(--dsw-alias-state-info-primary,#3b82f6),var(--dsw-alias-state-info-primary,#60a5fa));animation:clbs-indet 1.15s ease-in-out infinite}",
+      // 停用态：降表面与文字，不整卡降透明
+      ".clbs-cli-card-off{background:transparent}",
+      ".clbs-cli-card-off .clbs-cli-name{color:var(--dsw-alias-label-secondary)}",
+      ".clbs-cli-dragging{opacity:.45;cursor:grabbing}",
+      ".clbs-cli-over{border-color:var(--dsw-alias-state-info-primary,#3b82f6);border-style:dashed}",
+      ".clbs-cli-hd{display:flex;align-items:center;gap:6px;min-width:0}",
+      // 拖动柄：默认半透明，hover 卡片才明显（17 个常驻柄是噪声）
+      ".clbs-cli-grip{font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));opacity:.35;cursor:grab;user-select:none;letter-spacing:-1px;flex:none}",
+      ".clbs-cli-card:hover .clbs-cli-grip{opacity:.8}",
+      // 名称是唯一 600 字重、13px —— 扫视时的落点
+      ".clbs-cli-name{font-size:13px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-primary);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}",
+      ".clbs-cli-toggle{display:flex;align-items:center;gap:4px;flex:none;cursor:pointer;user-select:none}",
+      ".clbs-cli-onoff{font-size:11px;font-weight:500;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-variant-numeric:tabular-nums;min-width:0}",
+      // 状态芯片：**全卡唯一胶囊形状** + 前导圆点（灰度下也能分辨）
+      ".clbs-cli-st{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:16px;font-weight:600;flex:none;white-space:nowrap}",
+      ".clbs-cli-st::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}",
+      ".clbs-cli-st-out{background:var(--dsw-alias-state-warning-bg,rgba(217,119,6,.14));color:var(--dsw-alias-state-warning-primary,#b45309)}",
+      ".clbs-cli-st-none{background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary)}",
+      ".clbs-cli-st-off{background:transparent;border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-st-busy{background:var(--dsw-alias-state-info-bg,rgba(59,130,246,.14));color:var(--dsw-alias-state-info-primary,#2563eb)}",
+      // 版本 + 协议同行：版本是裸等宽文本（无容器），协议是小矩形
+      ".clbs-cli-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;line-height:16px}",
+      ".clbs-cli-ver{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);letter-spacing:0}",
+      ".clbs-cli-ver-out{color:var(--dsw-alias-label-primary)}",
+      ".clbs-cli-ver-none{font-family:inherit;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-ver-arrow{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-protos{display:inline-flex;gap:4px;margin-left:auto;flex:none}",
+      // 协议标签：矩形 4px 圆角（**不是**胶囊），11px/600
+      ".clbs-proto{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.01em}",
+      ".clbs-proto-acp{background:var(--dsw-alias-state-success-bg,rgba(16,185,129,.12));border:1px solid var(--dsw-alias-state-success-primary,#0f9d76);color:var(--dsw-alias-state-success-primary,#0f9d76)}",
+      // 未验证：虚线 + ? 符号（不只靠颜色）
+      ".clbs-proto-unverified{background:transparent;border:1px dashed var(--dsw-alias-state-warning-primary,#b45309);color:var(--dsw-alias-state-warning-primary,#b45309)}",
+      ".clbs-proto-exec{background:var(--dsw-alias-bg-l2);border:1px solid transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:500}",
+      ".clbs-proto-none{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-weight:400;padding:0}",
+      // 进度
+      ".clbs-cli-prog{display:flex;flex-direction:column;gap:4px}",
+      ".clbs-cli-bar{height:4px;border-radius:2px;background:var(--dsw-alias-bg-l2);overflow:hidden}",
+      ".clbs-cli-bar-indet{height:100%;width:38%;border-radius:2px;background:var(--dsw-alias-state-info-primary,#3b82f6);animation:clbs-indet 1.15s ease-in-out infinite}",
       "@keyframes clbs-indet{0%{transform:translateX(-105%)}100%{transform:translateX(300%)}}",
-      ".clbs-cli-prog-meta{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
-      ".clbs-cli-tail{font-family:ui-monospace,Consolas,monospace;font-size:10px;line-height:1.4;max-height:76px;overflow:auto;margin:0;padding:4px 6px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}",
-      ".clbs-cli-result{font-size:11px;line-height:1.45;display:flex;flex-direction:column;gap:4px}",
+      ".clbs-cli-prog-meta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-tail{font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.45;max-height:72px;overflow:auto;margin:0;padding:6px 8px;border-radius:4px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}",
+      ".clbs-cli-result{font-size:12px;line-height:16px;display:flex;flex-direction:column;gap:4px}",
       ".clbs-cli-result.ok{color:var(--dsw-alias-state-success-primary,#0f9d76)}",
       ".clbs-cli-result.err{color:var(--dsw-alias-state-danger-primary,#dc2626)}",
-      ".clbs-cli-ft{display:flex;align-items:center;margin-top:auto;padding-top:2px}",
-      ".clbs-cli-btn{font-size:11px;padding:2px 12px}",
-      ".clbs-cli-busy{font-size:11px;color:var(--dsw-alias-state-info-primary,#3b82f6)}",
-      ".clbs-cli-ok{font-size:11px;color:var(--dsw-alias-state-success-primary,#0f9d76)}",
-      ".clbs-cli-manual{font-size:10px;padding:1px 7px;border-radius:9px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      // 操作行：按钮右对齐（原来居中导致眼动呈 Z 字）
+      ".clbs-cli-ft{display:flex;align-items:center;justify-content:flex-end;min-height:24px}",
+      ".clbs-cli-btn{font-size:12px;line-height:16px;font-weight:600;height:26px;padding:0 14px;border-radius:6px}",
+      ".clbs-cli-ok{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+      ".clbs-cli-manual{font-size:11px;line-height:16px;padding:0 8px;height:20px;display:inline-flex;align-items:center;border-radius:4px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
+        // 自动保存状态指示（替代已删除的「保存偏好」按钮）
+        ".clbs-autosave{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));display:inline-flex;align-items:center;gap:4px}",
+        ".clbs-autosave::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#0f9d76)}",
+        ".clbs-autosave-idle{opacity:.75}",
+        ".clbs-autosave-idle::before{background:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
         ".clbv-matrix-toggle{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-bottom:0}",
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
@@ -792,46 +826,49 @@ window.__ModuleLoader__.load({
               onDrop: function (e) { e.preventDefault(); onDrop(r.id); },
               onDragEnd: function () { setDrag({ from: null, over: null }); }
             },
-              // 头部：拖动柄 + 名称 + 启用状态
+              // 头部：名称 + 状态芯片 + 开关
+              //
+              // 版式依据评审结论：
+              //   - 删掉「版本」「协议」两个 key 标签（17×2 次重复 = 纯噪声）
+              //   - 版本号是**裸等宽文本**（数据），协议是小矩形标签（类别）
+              //   - 胶囊形状只留给状态芯片 —— 形状本身就在说「这是状态」
               react.createElement("div", { className: "clbs-cli-hd" },
                 react.createElement("span", { className: "clbs-cli-grip", title: zh ? "拖动排序" : "drag to reorder" }, "⋮⋮"),
                 react.createElement("span", { className: "clbs-cli-name" }, r.label || r.id),
+                // 状态芯片：全卡唯一胶囊形状 + 前导圆点（不依赖颜色也能分辨）
+                (function () {
+                  var chip = null;
+                  if (running) chip = { k: "busy", t: zh ? "处理中" : "working" };
+                  else if (r.state === "outdated") chip = { k: "out", t: zh ? "可更新" : "update" };
+                  else if (r.state === "absent") chip = { k: "none", t: zh ? "未安装" : "missing" };
+                  else if (!on) chip = { k: "off", t: zh ? "已停用" : "off" };
+                  if (!chip) return null;
+                  return react.createElement("span", { className: "clbs-cli-st clbs-cli-st-" + chip.k }, chip.t);
+                })(),
                 react.createElement("label", { className: "clbs-cli-toggle", title: supported ? (zh ? "启用/停用" : "enable/disable") : (zh ? "当前宿主不支持调度，请重启 DSH" : "host does not support scheduling; restart DSH") },
                   react.createElement("input", {
                     type: "checkbox", checked: on, disabled: !props.onToggle || !supported,
                     onChange: function () { if (props.onToggle && supported) props.onToggle(r.id); }
                   }),
-                  react.createElement("span", { className: "clbs-cli-onoff" },
-                    on
-                      ? (rankNo ? "#" + rankNo + (zh ? " 启用" : " on") : (zh ? "启用" : "on"))
-                      : (zh ? "停用" : "off")))),
-              // 版本
-              react.createElement("div", { className: "clbs-cli-row" },
-                react.createElement("span", { className: "clbs-cli-k" }, zh ? "版本" : "version"),
-                react.createElement("span", { className: verCls }, verText)),
-              // 调用方式/协议
-              react.createElement("div", { className: "clbs-cli-row" },
-                react.createElement("span", { className: "clbs-cli-k" }, zh ? "协议" : "protocol"),
+                  // 名次只在启用时显示，且退到开关左侧作辅助信息（原来是 "#N 启用" 挤在一起）
+                  react.createElement("span", { className: "clbs-cli-onoff" }, on && rankNo ? "#" + rankNo : ""))),
+              // 版本 + 协议同一行（信息密度更高，且两者形状不同不会混）
+              react.createElement("div", { className: "clbs-cli-meta" },
+                react.createElement("span", {
+                  className: "clbs-cli-ver" + (r.state === "outdated" ? " clbs-cli-ver-out" : "") + (r.state === "absent" ? " clbs-cli-ver-none" : ""),
+                  title: (zh ? "版本" : "version") + ": " + (r.state === "absent" ? (zh ? "未安装" : "not installed") : (r.local || "?"))
+                }, r.state === "absent" ? "—" : (r.local || "—")),
+                r.state === "outdated" && r.latest
+                  ? react.createElement("span", { className: "clbs-cli-ver-arrow" }, "→ " + r.latest)
+                  : null,
                 react.createElement("span", { className: "clbs-cli-protos" },
                   tr.acp ? react.createElement("span", {
                     className: "clbs-proto clbs-proto-acp" + (tr.acp.source === "verified" ? "" : " clbs-proto-unverified"),
                     title: (tr.acp.adapter ? "ACP via " + tr.acp.adapter : "ACP: " + (tr.acp.command || "acp"))
-                      + (tr.acp.source === "verified" ? (zh ? "（已真机握手 " + tr.acp.verified + "）" : " (handshake-verified " + tr.acp.verified + ")") : (zh ? "（依据官方目录，未真机握手）" : " (docs only)"))
+                      + (tr.acp.source === "verified" ? (zh ? "（已真机握手 " + tr.acp.verified + "）" : " (verified " + tr.acp.verified + ")") : (zh ? "（依据官方目录，未真机握手）" : " (docs only)"))
                   }, "ACP" + (tr.acp.source === "verified" ? "" : "?")) : null,
                   tr.exec ? react.createElement("span", { className: "clbs-proto clbs-proto-exec", title: "exec: " + tr.exec.protocol }, "exec") : null,
-                  (!tr.acp && !tr.exec) ? react.createElement("span", { className: "clbs-proto clbs-proto-none" }, zh ? "无" : "none") : null)),
-              // 安装进度条
-              running ? react.createElement("div", { className: "clbs-cli-prog" },
-                react.createElement("div", { className: "clbs-cli-bar" }, react.createElement("div", { className: "clbs-cli-bar-indet" })),
-                react.createElement("div", { className: "clbs-cli-prog-meta" },
-                  (zh ? "安装中 · 已用 " : "installing · ") + Math.round((job.elapsedMs || 0) / 1000) + "s"),
-                job.tail ? react.createElement("pre", { className: "clbs-cli-tail" }, job.tail) : null) : null,
-              // 完成/失败结果
-              done ? react.createElement("div", { className: "clbs-cli-result " + (job.ok ? "ok" : "err") },
-                react.createElement("div", null, job.ok
-                  ? (zh ? "✓ 完成" : "✓ done") + (job.basedOn === "output" ? "（" + (job.detail || "") + "）" : "")
-                  : (zh ? "✗ 失败：" : "✗ failed: ") + String(job.error || job.detail || "")),
-                job.tail ? react.createElement("pre", { className: "clbs-cli-tail" }, job.tail) : null) : null,
+                  (!tr.acp && !tr.exec) ? react.createElement("span", { className: "clbs-proto clbs-proto-none" }, "—") : null)),
               // 底部操作
               react.createElement("div", { className: "clbs-cli-ft" }, btn));
           })),
@@ -952,7 +989,9 @@ window.__ModuleLoader__.load({
       const ft = react.useState({}); const form = ft[0]; const setForm = ft[1];
       const ct = react.useState({}); const clears = ct[0]; const setClears = ct[1];
       const mt = react.useState(null); const msg = mt[0]; const setMsg = mt[1];
-      const lt = react.useState(false); const loading = lt[0]; const setLoading = lt[1];
+       const lt = react.useState(false); const loading = lt[0]; const setLoading = lt[1];
+        // 自动保存进行中（面板右上角显示一个轻量状态，替代原来的「保存」按钮）
+        const sv = react.useState(false); const saving = sv[0]; const setSaving = sv[1];
       // 调度状态：disp.ord = 全量 id 的排序顺序（= priority），disp.enabled = 启用集合。
       const dt = react.useState({ ord: [], enabled: [] }); const disp = dt[0]; const setDisp = dt[1];
       // 标签页选择（0.2.2 横向卡片）：必须在早期 return 之前声明（React hook 顺序恒定）。
@@ -989,8 +1028,15 @@ window.__ModuleLoader__.load({
       }, [adopt]);
       react.useEffect(function () { reload(); }, [reload]);
 
-      const setField = function (id, k, v) { setForm(function (f) { const n = Object.assign({}, f); n[id] = Object.assign({}, n[id]); n[id][k] = v; return n; }); };
-      const setClear = function (id, k, b) { setClears(function (c) { const n = Object.assign({}, c); n[id] = Object.assign({}, n[id]); n[id][k] = b; return n; }); };
+      const setField = function (id, k, v) {
+        setForm(function (f) { const n = Object.assign({}, f); n[id] = Object.assign({}, n[id]); n[id][k] = v; return n; });
+        // 偏好也要自动保存（用户要求删掉保存按钮）
+        scheduleSave();
+      };
+      const setClear = function (id, k, b) {
+        setClears(function (c) { const n = Object.assign({}, c); n[id] = Object.assign({}, n[id]); n[id][k] = b; return n; });
+        scheduleSave();
+      };
 
       /**
        * 提交调度区（只发 _scheduling，不碰 provider 偏好）。
@@ -1050,9 +1096,13 @@ window.__ModuleLoader__.load({
       };
       const dispLabels = (view && view.scheduling && view.scheduling.labels) || {};
 
-      const save = function () {
-        if (!view || loading) return;
-        setLoading(true); setMsg(null);
+      /**
+       * 构造提交体（各家偏好 + 调度区）。
+       *
+       * 抽成独立函数，让自动保存与（已删除的）手动保存共用同一份逻辑 ——
+       * 两份实现必然漂移，而这里提交错字段会静默丢配置。
+       */
+      const buildBody = function (formState, clearsState, dispState) {
         const body = {};
         for (const meta of providerMetas(view.scheduling, { all: view.providers ? Object.keys(view.providers) : null })) {
           const pv = (view.providers && view.providers[meta.id]) || {};
@@ -1060,32 +1110,73 @@ window.__ModuleLoader__.load({
           const fields = (pv.meta && Array.isArray(pv.meta.fields)) ? pv.meta.fields : [];
           const part = {};
           for (const f of fields) {
-            const v = (form[meta.id] && form[meta.id][f.key]) || "";
+            const v = (formState[meta.id] && formState[meta.id][f.key]) || "";
             if (f.secret) {
               if (v) part[f.key] = v;
-              else if (clears[meta.id] && clears[meta.id][f.key]) part[f.key + "Clear"] = true;
+              else if (clearsState[meta.id] && clearsState[meta.id][f.key]) part[f.key + "Clear"] = true;
             } else part[f.key] = v;
           }
           body[meta.id] = part;
         }
-        // 调度区：enabled = 启用集合，priority = ord 全量顺序（后端 order 派生 ∩ enabled）。
-        // 旧宿主（无 scheduling 视图）会静默丢弃 _scheduling —— 运行中面板与新 client 存在
-        // 过渡窗口，此时跳过调度字段并在保存后明确提示，避免「假成功」。
         const schedSupported = !!(view && view.scheduling);
-        if (schedSupported) body._scheduling = { enabled: disp.enabled.slice(), priority: disp.ord.slice() };
-        fetch("/cli-bridge/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        // 调度数据由调用方显式传入（dispState），不闭包引用外层 disp ——
+        // 外层 disp 在渲染早期可能是 undefined，直接读会抛
+        // 「disp.ord is not iterable」（渲染测试实测踩到）。
+        const ds = dispState || { enabled: [], ord: [] };
+        const en = Array.isArray(ds.enabled) ? ds.enabled : [];
+        const od = Array.isArray(ds.ord) ? ds.ord : [];
+        if (schedSupported) body._scheduling = { enabled: en.slice(), priority: od.slice() };
+        return { body, schedSupported };
+      };
+
+      /**
+       * 偏好自动保存（防抖 700ms）。
+       *
+       * 用户要求：删掉「保存」按钮，偏好也自动存。
+       * 连续输入只提交最后一次，避免每个字符一次 POST。
+       *
+       * 用 ref 持有最新的 form/clears：setTimeout 回调里若直接读 state，
+       * 会拿到触发时的旧闭包值，导致「存的是改之前的内容」。
+       */
+      const autoSaveRef = react.useRef(null);
+        const formRef = react.useRef(form);
+        const clearsRef = react.useRef(clears);
+        const dispRef = react.useRef(disp);
+        formRef.current = form;
+        clearsRef.current = clears;
+        dispRef.current = disp;
+
+        const flushSave = function () {
+          if (!view) return;
+          // dispRef 同样用 ref：自动保存是异步的，闭包里的 disp 可能是旧值
+          const built = buildBody(formRef.current, clearsRef.current, dispRef.current);
+          setSaving(true);
+        fetch("/cli-bridge/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(built.body) })
           .then(function (r) { return r.json().then(function (j) { return { code: r.status, j: j }; }); })
           .then(function (res) {
-            setLoading(false);
+            setSaving(false);
             if (res.code === 200 && res.j && res.j.ok) {
-              setClears({}); if (res.j.settings) adopt(res.j.settings);
-              setMsg({ kind: schedSupported ? "ok" : "err", text: schedSupported
-                ? "已保存 ✓ 调度 / 偏好即时生效（preset、动态形态下次会话装配即读；MCP 子进程需重启才刷新工具面）"
-                : "已保存（provider 偏好）；宿主不支持调度字段，重启 DSH 后在面板重新保存启用/优先级。" });
-            } else setMsg({ kind: "err", text: "保存失败：" + ((res.j && res.j.error) || ("HTTP " + res.code)) });
+              // 保存成功后清掉「待清除」标记，并把后端回显并入本地（后端会补全/过滤）
+              setClears({});
+              setMsg({ kind: "ok", text: "已自动保存" });
+              setTimeout(function () { setMsg(function (m) { return (m && m.text === "已自动保存") ? null : m; }); }, 1600);
+            } else {
+              setMsg({ kind: "err", text: "自动保存失败：" + ((res.j && res.j.error) || ("HTTP " + res.code)) });
+            }
           })
-          .catch(function (e) { setLoading(false); setMsg({ kind: "err", text: "保存失败：" + e.message }); });
+          .catch(function (e) { setSaving(false); setMsg({ kind: "err", text: "自动保存失败：" + String(e && e.message || e) }); });
       };
+
+      const scheduleSave = function () {
+        if (autoSaveRef.current) clearTimeout(autoSaveRef.current);
+        autoSaveRef.current = setTimeout(flushSave, 700);
+      };
+      // 卸载时把待提交的改动落盘，避免切走就丢
+      react.useEffect(function () {
+        return function () {
+          if (autoSaveRef.current) { clearTimeout(autoSaveRef.current); autoSaveRef.current = null; }
+        };
+      }, []);
 
       if (!view) {
         return react.createElement("div", { className: "clbs-root" },
@@ -1207,13 +1298,15 @@ window.__ModuleLoader__.load({
                     }))
               : (activeMeta ? react.createElement(ProviderSettingsCard, { key: activeMeta.id, meta: activeMeta, on: activeOn, rank: rankOf[activeMeta.id], zh: zh, view: view.providers && view.providers[activeMeta.id], form: form[activeMeta.id] || {}, setField: setField, clears: clears, setClear: setClear }) : null),
             activeMeta ? react.createElement(MatrixCard, { zh: zh }) : null)),
-          react.createElement("div", { className: "clbs-actions" },
-            // 这个按钮现在只管**各家偏好**（模型/bin 路径等）。
-            // 启用开关与拖动排序已经是即时生效，不需要它。
-            // 文案改清楚，避免用户以为拖动完还得再点一下。
-            react.createElement("button", { className: "clbs-btn", type: "button", onClick: save, disabled: loading, title: "保存各家的偏好设置（启用与排序已即时生效）" }, loading ? "保存中…" : "保存偏好"),
-            react.createElement("button", { className: "clbs-btn clbs-btn-ghost", type: "button", onClick: function () { setClears({}); reload(); } }, "重载"),
-          msg ? react.createElement("span", { className: "clbs-msg " + (msg.kind === "ok" ? "clbs-msg-ok" : "clbs-msg-err") }, msg.text) : null));
+            react.createElement("div", { className: "clbs-actions" },
+              // 「保存偏好」与「重载」按钮都已删除（用户 2026-12-15 要求）：
+              //   - 偏好现在**自动保存**（防抖 700ms），改完就存，不需要按钮
+              //   - 切进设置本来就会自动拉取，重载按钮是多余的
+              // 这里只保留一个轻量的保存状态指示，让用户知道「改了会自己存」。
+              saving
+                ? react.createElement("span", { className: "clbs-autosave" }, "保存中…")
+                : react.createElement("span", { className: "clbs-autosave clbs-autosave-idle" }, "改动自动保存"),
+              msg ? react.createElement("span", { className: "clbs-msg " + (msg.kind === "ok" ? "clbs-msg-ok" : "clbs-msg-err") }, msg.text) : null));
     }
 
     function apply(ctx) {

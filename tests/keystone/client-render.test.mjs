@@ -104,9 +104,10 @@ function renderLoaded(tab) {
     { agy: { backupModels: 'gemini-3.8-flash, gemini-2.5-pro' }, opencode: { defaultModel: 'opencode-go/beam-contributor', backupModels: '' } }, // form
     {},                                                                          // clears
     null,                                                                        // msg
-    false,                                                                       // loading
-    { ord: ['agy', 'opencode', 'codex'], enabled: ['agy', 'opencode'] },         // disp
-    tab                                                                          // tab
+      false,                                                                       // loading
+      false,                                                                       // saving（偏好自动保存状态）
+      { ord: ['agy', 'opencode', 'codex'], enabled: ['agy', 'opencode'] },         // disp
+      tab                                                                          // tab
   ]
   let idx = 0
   const realUseState = React.useState
@@ -160,10 +161,11 @@ function renderAbsent() {
     absentView,
     { agy: {} },
     {},
-    null,
-    false,
-    { ord: ['agy', 'ghost'], enabled: ['agy', 'ghost'] },
-    'global'
+      null,
+      false,
+      false,  // saving（偏好自动保存状态）
+      { ord: ['agy', 'ghost'], enabled: ['agy', 'ghost'] },
+      'global'
   ]
   let idx = 0
   const realUseState = React.useState
@@ -218,9 +220,12 @@ test('SettingsPanel 已加载态真渲染不抛错，且 v2 结构齐全', { ski
   assert.ok(html.includes('备用模型'), 'selected provider fields rendered')
   assert.ok(html.includes('三形态生效面'), 'matrix card rendered')
   // 动作区
-    // 按钮文案 2026-12-15 从「保存全部」改为「保存偏好」：
-    // 启用开关与拖动排序已即时生效，这个按钮现在只管各家偏好（模型/bin 路径等）。
-    assert.ok(html.includes('保存偏好'), 'save-preferences action rendered')
+    // 「保存偏好」与「重载」按钮都已删除（2026-12-15）：偏好改为自动保存，
+    // 切进设置本来就会自动拉取。这里改断言「自动保存」状态指示存在，
+    // 它取代了按钮，让用户知道改动会自己存。
+    assert.ok(!html.includes('保存偏好'), '手动保存按钮应已移除')
+    assert.ok(!html.includes('>重载<'), '重载按钮应已移除')
+    assert.ok(html.includes('自动保存'), 'autosave indicator rendered')
 })
 
 test('选中总设置时渲染调度卡而非 provider 卡，矩阵不出现', { skip: SKIP }, () => {

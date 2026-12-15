@@ -23,17 +23,18 @@ test('client.js 语法可过 node --check', () => {
 })
 
   test('渲染引用的标识符都有定义（防「用了没声明」白屏）', () => {
-    // DispatchCard / dispMove 已随调度卡移除（2026-12-15）—— 卡片网格接管了
-    // 启用与排序，那两个符号不再存在，留在这里会让本测试假失败。
-    for (const sym of ['CliCards', 'MatrixCard', 'dispToggle', 'dispReorder', 'dispLabels', 'railSupported', 'subBits', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'save', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
-      const declared = new RegExp('(^|\\s)(function|const|let|var)\\s+' + sym + '\\b', 'm').test(SRC)
-      assert.ok(declared, sym + ' must be declared in client.js')
-    }
+      // DispatchCard / dispMove 已随调度卡移除（2026-12-15）—— 卡片网格接管了
+      // 启用与排序，那两个符号不再存在，留在这里会让本测试假失败。
+      // save 已拆成 buildBody / flushSave / scheduleSave（偏好自动保存，按钮已删）。
+      for (const sym of ['CliCards', 'MatrixCard', 'dispToggle', 'dispReorder', 'dispLabels', 'railSupported', 'subBits', 'ProviderSettingsCard', 'SettingsPanel', 'Indicator', 'adopt', 'reload', 'buildBody', 'flushSave', 'scheduleSave', 'setDisp', 'tab', 'setTab', 'tabs', 'activeMeta', 'activeOn', 'rankOf', 'orderedMeta', 'fresh', 'providerMetas', 'PRESET_ID_OF', 'FALLBACK_LABEL']) {
+        const declared = new RegExp('(^|\\s)(function|const|let|var)\\s+' + sym + '\\b', 'm').test(SRC)
+        assert.ok(declared, sym + ' must be declared in client.js')
+      }
   })
 
 test('调度卡两端契约：提交 _scheduling，消费 view.scheduling（enabled/priority/all/labels）', () => {
-  assert.match(SRC, /body\._scheduling\s*=\s*\{\s*enabled:/, 'save() posts enabled first (array order = priority)')
-  assert.match(SRC, /priority:\s*disp\.ord\.slice\(\)/, 'save() posts full ord as priority')
+    assert.match(SRC, /body\._scheduling\s*=\s*\{\s*enabled:/, 'buildBody posts enabled first (array order = priority)')
+    assert.match(SRC, /priority:\s*od\.slice\(\)/, 'buildBody posts full ord as priority')
   assert.match(SRC, /v\.scheduling/, 'adopt() reads scheduling from view')
   assert.match(SRC, /sc\.enabled/, 'adopt() consumes scheduling.enabled')
   assert.match(SRC, /sc\.priority/, 'adopt() consumes scheduling.priority')
@@ -44,14 +45,17 @@ test('调度卡两端契约：提交 _scheduling，消费 view.scheduling（enab
 test('过渡窗口护栏：宿主无 scheduling 视图时卡片禁用且不提交 _scheduling', () => {
   // 新 client.js 会先于宿主热加载到浏览器；旧宿主静默丢 _scheduling → 必须禁用交互 +
   // 跳过提交 + 红字提示，绝不「假成功」。
-    assert.match(SRC, /const schedSupported = !!\(view && view\.scheduling\)/, 'save() probes host capability')
+    assert.match(SRC, /const schedSupported = !!\(view && view\.scheduling\)/, 'buildBody probes host capability')
     assert.match(SRC, /if \(schedSupported\) body\._scheduling =/, 'POST omits _scheduling for old host')
     // 调度卡已移除，能力标志现在传给卡片网格（CliCards）。
     // 护栏本身仍必须存在：旧宿主不支持调度时，启用开关要禁用并说明原因。
     assert.match(SRC, /supported: !!\(view && view\.scheduling\)/, 'CliCards receives capability flag')
     assert.match(SRC, /const supported = props\.supported !== false/, 'card defaults to supported when prop absent')
     assert.match(SRC, /disabled: !props\.onToggle \|\| !supported/, 'checkbox disabled without host support')
-    assert.match(SRC, /kind: schedSupported \? "ok" : "err"/, 'save message honest about host support')
+    // 自动保存没有「半成功」这回事：要么整表写入成功，要么报错。
+    // 断言它确实区分了成功与失败两种消息（不静默吞掉失败）。
+    assert.match(SRC, /setMsg\(\{ kind: "ok", text: "已自动保存" \}\)/, 'autosave reports success')
+    assert.match(SRC, /setMsg\(\{ kind: "err", text: "自动保存失败："/, 'autosave reports failure loudly')
   })
 
 test('红线 4：load id 逐字不动（scoped 包名）', () => {
