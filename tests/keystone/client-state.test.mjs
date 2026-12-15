@@ -126,6 +126,24 @@ test('优先级名次必须从 ord 算，不能从 enabled 算', () => {
     '应遍历 ord 累计名次')
 })
 
+test('卡片内的操作按钮必须占据文档流，不得绝对定位遮挡内容', () => {
+  // 真实事故（2026-12-15）：为了让卡片紧凑，把升级/安装按钮改成
+  // `position:absolute; right:8px; bottom:7px`。卡片内容一多（版本 + 协议 +
+  // 状态芯片），按钮就压在了信息上 —— 用户反馈「按钮遮挡到信息了」。
+  //
+  // 原则：紧凑不能让位给遮挡。宁可多一行高度。
+  const src = readFileSync(CLIENT, 'utf8')
+  const m = src.match(/\.clbs-cli-ft\{([^}]*)\}/)
+  assert.ok(m, '应存在 .clbs-cli-ft 样式')
+  assert.ok(!/position:\s*absolute/.test(m[1]),
+    '.clbs-cli-ft 不得使用 position:absolute（会遮挡卡片内容）')
+  // 卡片本身也不需要 relative 了
+  const card = src.match(/\.clbs-cli-card\{([^}]*)\}/)
+  assert.ok(card, '应存在 .clbs-cli-card 样式')
+  assert.ok(!/position:\s*relative/.test(card[1]),
+    '.clbs-cli-card 不应再有 position:relative（那是给绝对定位子元素用的）')
+})
+
 test('启用与排序必须即时提交，且失败时回滚', () => {
   const src = readFileSync(CLIENT, 'utf8')
   // 提交函数存在

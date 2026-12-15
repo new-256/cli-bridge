@@ -9,6 +9,27 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.8] - 2026-12-15
+
+### Fixed（升级/安装按钮遮挡卡片信息）
+
+为了让卡片更紧凑，0.8.7 把操作按钮改成了
+`position: absolute; right: 8px; bottom: 7px`，浮在卡片右下角。
+
+问题是卡片内容一多（版本 + 向后箭头 + 协议标签 + 状态芯片），
+按钮就**压在了信息上面** —— 用户实测反馈「升级/安装按钮遮挡到信息了」。
+
+修法：按钮**回到文档流**，作为卡片最后一行右对齐。
+同时去掉卡片上已无用的 `position: relative`（那是给绝对定位子元素用的），
+避免将来再被误用。
+
+**取舍说明**：这样卡片会多一行高度（约 22px）。
+但**紧凑不能让位给遮挡** —— 信息被挡住比多 22px 严重得多。
+
+### 测试
+795 tests / 792 pass / 0 fail / 3 skip。新增闸门：
+`.clbs-cli-ft` 不得使用 `position: absolute`，卡片不得再有 `position: relative`。
+
 ## [0.8.7] - 2026-12-15
 
 ### Fixed（拖动卡片后优先级序号不变）

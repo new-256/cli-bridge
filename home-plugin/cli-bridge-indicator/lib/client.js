@@ -166,7 +166,7 @@ window.__ModuleLoader__.load({
       // 紧凑网格：回到 240px，但 gap 收到 8
       ".clbs-cli-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}",
       // 卡片：紧凑 padding，圆角 8
-      ".clbs-cli-card{position:relative;display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s,background .12s}",
+      ".clbs-cli-card{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-l1);cursor:grab;transition:border-color .12s,box-shadow .12s,background .12s}",
       ".clbs-cli-card:hover{border-color:var(--dsw-alias-border-l2);box-shadow:0 2px 6px rgba(0,0,0,.05)}",
       // 停用：不降透明度（小字会不可读），改表面 + 名称降级
       ".clbs-cli-card-off{background:transparent}",
@@ -217,7 +217,10 @@ window.__ModuleLoader__.load({
       ".clbs-cli-result.ok{color:var(--dsw-alias-state-success-primary,#0f9d76)}",
       ".clbs-cli-result.err{color:var(--dsw-alias-state-danger-primary,#dc2626)}",
       // 操作：右上角小按钮（不再占独立一行，省高度）
-      ".clbs-cli-ft{position:absolute;right:8px;bottom:7px;display:flex;align-items:center}",
+      // 操作行：**回到文档流**，不再绝对定位。
+      // 之前 position:absolute right/bottom 会压在协议标签和状态芯片上 —— 内容一多
+      // 就遮挡（用户实测反馈）。宁可多一行高度，也不能遮住信息。
+      ".clbs-cli-ft{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:2px}",
       ".clbs-cli-btn{font-size:10px;line-height:13px;font-weight:600;height:20px;padding:0 8px;border-radius:4px}",
       ".clbs-cli-ok{display:none}",
       ".clbs-cli-manual{font-size:10px;line-height:13px;padding:0 6px;height:17px;display:inline-flex;align-items:center;border-radius:3px;border:1px dashed var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
