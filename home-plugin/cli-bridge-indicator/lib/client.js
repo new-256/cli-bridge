@@ -224,7 +224,7 @@ window.__ModuleLoader__.load({
       ".clbv-caret{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));font-size:10px;width:10px;flex:none}",
       ".clbv-hint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:8px}",
 
-      ".clbs-card-off{opacity:.62}.clbs-card-hrow{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}",
+      ".clbs-card-off{background:transparent}.clbs-card-off .clbs-card-t{color:var(--dsw-alias-label-secondary)}.clbs-card-hrow{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}",
       ".clbs-card-t{font-weight:600;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.clbs-chip{display:inline-flex;align-items:center;height:18px;padding:0 8px;border-radius:9px;font-size:11px;font-weight:600;white-space:nowrap}",
       ".clbs-chip-on{background:rgba(34,197,94,.14);color:var(--dsw-static-green-500,#22c55e)}.clbs-chip-off{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}",
       // 字段默认**标签在上、控件在下**（单列）。在 590px 宽的设置面板里，130px 的右对齐

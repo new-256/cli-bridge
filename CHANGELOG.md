@@ -9,6 +9,22 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.8.6] - 2026-12-15
+
+### Fixed（provider 详情卡仍用 opacity 降级）
+
+0.8.5 只改了 CLI 卡片网格的未启用态，**providers 详情卡**（`.clbs-card-off`）
+还在用 `opacity: .62`。
+
+同一个问题：卡片里全是 11-12px 小字，再乘 0.62 透明度，对比度会掉到 3:1 以下
+——那正是用户说的「阅读有点不适」。
+
+改为**表面与文字降级**：卡片背景透明、标题降到 `label-secondary`，
+正文保持原对比度。
+
+### 测试
+794 tests / 791 pass / 0 fail / 3 skip。
+
 ## [0.8.5] - 2026-12-15
 
 ### Changed（删除「保存偏好」与「重载」按钮，偏好改为自动保存）
