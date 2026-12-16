@@ -63,12 +63,24 @@ test('红线 4：load id 逐字不动（scoped 包名）', () => {
   assert.ok(SRC.includes('id: "@luchenglong/cli-bridge"'), 'load id byte-identical')
 })
 
-test('0.2.1 指示灯修复：pill 行只渲染新鲜项目（stale 过滤）', () => {
-  // 历史 bug：stale:true 的项目（>10min 无活动）仍被渲染成常亮灯（✗ AGY 永远挂着）。
-  assert.match(SRC, /\.filter\(function \(p\) \{ return !p\.stale; \}\)/, 'pill row filters stale projects')
-  assert.match(SRC, /if \(fresh\.length\)/, 'pills render from fresh list only')
-  assert.match(SRC, /fresh\[i\]\.cwd/, 'Pill iterates fresh entries')
-})
+  test('0.11.0：只留一盏灯，标签 = 当前调用的 CLI 名，stale 项目不点亮', () => {
+    // 0.2.1 的 bug（stale 项目让灯永亮）在单灯形态下仍然要防：
+    // 选灯时只认 !p.stale 的项目。
+    assert.match(SRC, /\.filter\(function \(p\) \{ return !p\.stale; \}\)/, 'candidate projects exclude stale ones')
+    // 单灯：只有一个 clb-ind 实例（不再是每 project/每 provider 一个）。
+    assert.match(SRC, /const light = react\.createElement\("div", \{\s*className: "clb-ind"/, 'exactly one light element is built')
+    assert.doesNotMatch(SRC, /pills\.push/, 'per-provider pill list removed (one light only)')
+    // 标签用当前调用的家名（「调用什么的时候显示什么的名字」）。
+    assert.match(SRC, /let label = cur\.label/, 'label comes from the active call provider')
+    assert.match(SRC, /cur\.label \+ " · " \+ String\(p0\.current\.tool\)/, 'running light also shows the current tool')
+    // 点开只讲这一次调用：弹窗收的是单个 cur，而不是全量 snapshot。
+    assert.match(SRC, /react\.createElement\(Popup, \{ cur: cur, now: Date\.now\(\)/, 'popup receives only the current call')
+    assert.doesNotMatch(SRC, /function Popup\(props\) \{\s*const s = props\.s/, 'popup no longer takes the whole snapshot')
+    // 不保留历史：弹窗不再渲染「最近步骤」这种跨次流水。只看**代码行**：
+    // 注释里说明这件事不该被判成违规（踩过一次：注释命中导致假失败）。
+    const code = SRC.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n')
+    assert.doesNotMatch(code, /最近步骤/, 'no history section in the popup')
+  })
 
 test('v2 rail 布局：点 chip 切换，页面不长', () => {
   // 0.2.2 的横向标签页在 v2 里被 rail 取代：rail 一栏同时承担「切换 CLI / 勾选启停 /

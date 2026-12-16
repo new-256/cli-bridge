@@ -65,6 +65,13 @@ window.__ModuleLoader__.load({
       ".clb-pop-proj{margin:6px 0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}.clb-pop-proj-head{font-weight:600;margin-bottom:4px}",
       ".clb-pop-mono{font-family:Consolas,Menlo,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}.clb-pop-line{padding:1px 0}",
       ".clb-pop-cur{background:rgba(59,130,246,.12);border-radius:4px;padding:3px 6px;margin:4px 0}.clb-pop-empty{color:var(--dsw-alias-label-secondary);padding:4px 0}",
+      // ── 单调用弹窗（0.11.0）────────────────────────────────────────────────
+      // 只讲这一次调用：面板窄一点、当前步骤是唯一的视觉重心、结果是最后一行。
+      ".clb-pop-panel-sm{width:420px}.clb-pop-curp{font-size:13px;line-height:18px;margin-bottom:8px;color:var(--dsw-alias-label-primary)}",
+      ".clb-pop-curh{font-weight:600;font-size:12px;line-height:17px;color:var(--dsw-alias-label-primary)}",
+      ".clb-pop-res{margin-top:10px;padding:5px 8px;border-radius:4px;font-weight:600;font-size:12px;line-height:17px}",
+      ".clb-pop-res.ok{background:var(--dsw-alias-state-success-bg,rgba(16,185,129,.12));color:var(--dsw-alias-state-success-primary,#0f9d76)}",
+      ".clb-pop-res.err{background:var(--dsw-alias-state-danger-bg,rgba(220,38,38,.12));color:var(--dsw-alias-state-danger-primary,#dc2626)}",
       // ── 设置面板 ──────────────────────────────────────────────────────────
       // 两栏布局需要更宽的画布：旧的 720px 上限会把右栏压成窄条（v2 布局后实测）。
       // 宽度按**真实容器**定，不是按设计稿的 1000px 舞台定：DSH 设置弹窗的内容区
@@ -274,82 +281,72 @@ window.__ModuleLoader__.load({
       if (state === "fallback") return " clb-fb";
       return "";
     }
-    function pillText(label, state, running) {
-      if (state === "running") return "\u27F3 " + label + (running > 1 ? " \u00D7" + running : "");
-      if (state === "ok") return "\u2713 " + label;
-      if (state === "failed") return "\u2717 " + label;
-      if (state === "fallback") return "\u21A9 " + label;
-      return label;
-    }
+      // pillText 随 Pill 一起删除（0.11.0）：单灯的文案由 Indicator 自己拼。
     function argText(a) {
       if (a === undefined || a === null) return "";
       try { const j = JSON.stringify(a); return j.length > 140 ? j.slice(0, 137) + "\u2026" : j; } catch (e) { return String(a); }
     }
 
-    function Pill(props) {
-      const p = props.p, label = props.label;
-      const parts = [];
-      parts.push("project: " + (p.name || p.cwd));
-      if (p.current) { const c = p.current; parts.push("step " + c.stepIndex + " \u2192 " + c.tool + (c.args ? " " + argText(c.args) : "")); }
-      else if (p.running > 0) parts.push("(starting / thinking)");
-      if (p.trail && p.trail.length) parts.push("recent: " + p.trail.slice(-3).map(function (e) { return e.state + " " + e.tool; }).join(" | "));
-      if (p.lastStatus) parts.push("last=" + p.lastStatus + (p.lastSessionId ? " " + String(p.lastSessionId).slice(0, 8) : ""));
-      if (p.lastBackend) parts.push("backend=" + p.lastBackend);
-      return react.createElement("div", { className: "clb-ind" + pillClass(p.state), title: label.toLowerCase() + " [" + p.state + (p.running > 0 ? " \u00D7" + p.running : "") + "] " + p.cwd + "\n" + parts.join("\n"), onClick: props.onClick },
-        react.createElement("span", { className: "clb-dot" }),
-        react.createElement("span", null, react.createElement("b", null, pillText(label, p.state, p.running))));
-    }
+    // ProjectRow / Pill 已在 0.11.0 移除：单灯 + 「只看当前调用」的弹窗不再需要
+    // 「按项目列历史」的渲染器。留着它们会让「不保留历史」这条约定形同虚设。
 
-    function ProjectRow(props) {
-      const p = props.p;
-      const head = (p.state === "running" ? "\u27F3 " : p.state === "ok" ? "\u2713 " : p.state === "failed" ? "\u2717 " : p.state === "fallback" ? "\u21A9 " : "") + (p.name || p.cwd);
-      const badge = "[" + p.state + (p.running > 0 ? " \u00D7" + p.running : "") + "]";
-      return react.createElement("div", { className: "clb-pop-proj" },
-        react.createElement("div", { className: "clb-pop-proj-head" }, head, " ", react.createElement("span", { className: "clb-pop-mono" }, badge)),
-        react.createElement("div", { className: "clb-pop-line clb-pop-mono" }, p.cwd),
-        (function () {
-          if (p.current) { const c = p.current; return react.createElement("div", { className: "clb-pop-cur" },
-            react.createElement("div", null, "当前: step " + c.stepIndex + " \u2192 " + c.tool),
-            react.createElement("div", { className: "clb-pop-mono" }, c.args ? argText(c.args) : "")); }
-          if (p.running > 0) return react.createElement("div", { className: "clb-pop-cur" }, "(starting / thinking\u2026)");
-          return null;
-        })(),
-        (p.trail && p.trail.length) ? react.createElement("div", null,
-          react.createElement("div", { className: "clb-pop-line", style: { marginTop: "6px", color: "var(--dsw-alias-label-secondary)" } }, "最近步骤:"),
-          p.trail.slice(-6).map(function (e, j) {
-            return react.createElement("div", { key: "t" + j, className: "clb-pop-line clb-pop-mono" },
-              "[" + e.state + "] step " + e.stepIndex + " " + e.tool + (e.args ? " " + argText(e.args) : ""));
-          })) : null,
-        (p.running > 0 && p.updatedAt) ? react.createElement("div", { className: "clb-pop-line", style: { marginTop: "6px", color: (Date.now() - p.updatedAt > 90000 ? "var(--dsw-alias-state-warn-primary)" : "var(--dsw-alias-label-secondary)") } },
-          "无活动 " + Math.max(0, Math.round((Date.now() - p.updatedAt) / 1000)) + "s" + (Date.now() - p.updatedAt > 90000 ? "（长任务请耐心；疑似卡住可取消重试）" : "")) : null,
-        (p.lastStatus) ? react.createElement("div", { className: "clb-pop-line clb-pop-mono", style: { marginTop: "6px" } },
-          "last=" + p.lastStatus + (p.lastSessionId ? " " + String(p.lastSessionId).slice(0, 8) : "")) : null);
-    }
-
+    // ── 弹窗：**只显示当前这一次调用**（0.11.0 用户定案）──────────────���──────────
+    //
+    // 「点开灯，只显示当前调用的进度以及结果（实时反馈），历史记录不保留」。
+    // 所以这里不列所有家、不列所有项目、不把 trail 当历史展示：
+    //   · 只认**当前活跃**的那一个调用（最新 fresh 且 running / 或刚结束的那个）
+    //   · 进度 = 它的 current 步骤 + 步骤轨迹（这次调用内的步骤，不是跨次历史）
+    //   · 结果 = 它的 lastStatus / 失败原因；没有更多可翻的旧账
     function Popup(props) {
-      const s = props.s, onClose = props.onClose;
-      const sections = [];
-      const metas = providerMetas(null, (s && s.providers) ? { all: Object.keys(s.providers), labels: (s.scheduling && s.scheduling.labels) } : null);
-      for (const meta of metas) {
-        const b = (s && s.providers && s.providers[meta.id]) || null;
-        const ready = props.iAm[meta.id];
-        const hasProjects = b && Array.isArray(b.projects) && b.projects.length;
-        if (!hasProjects && !(ready === true || (ready === null && b && b.presetActive))) continue;
-        let rows;
-        if (hasProjects) rows = b.projects.map(function (p, i) { return react.createElement(ProjectRow, { key: p.cwd || ("p" + i), p: p }); });
-        else rows = react.createElement("div", { className: "clb-pop-empty" }, "（就绪，暂无活动）");
-        const modeText = ready === true ? " · 本会话 " + meta.label + " 优先" : (ready === false ? " · 普通模式" : (b && b.presetActive ? " · " + meta.label + " 优先（其他会话）" : " · 普通模式"));
-        sections.push(react.createElement("div", { key: meta.id, className: "clb-pop-sec" },
-          react.createElement("div", { className: "clb-pop-sech" }, meta.label + " 状态" + (b && b.state ? " · " + b.state + (b.running > 0 ? " (" + b.running + " running)" : "") : "") + modeText),
-          rows));
+      const cur = props.cur;
+      const onClose = props.onClose;
+      let body;
+      if (!cur) {
+        body = react.createElement("div", { className: "clb-pop-empty" }, "暂无 CLI 调用");
+      } else {
+        const p = cur.project || {};
+        const running = (p.running || 0) > 0;
+        const stamp = p.lastAt || p.updatedAt || Date.now();
+        const secs = Math.max(0, Math.round(((props.now || Date.now()) - stamp) / 1000));
+        const lines = [];
+        // 进度：当前步骤
+        if (p.current) {
+          lines.push(react.createElement("div", { className: "clb-pop-cur" },
+            react.createElement("div", { className: "clb-pop-curh" }, "▶ " + String(p.current.tool || "") + (p.current.stepIndex ? " · step " + p.current.stepIndex : "")),
+            p.current.args ? react.createElement("div", { className: "clb-pop-mono" }, argText(p.current.args)) : null));
+        } else if (running) {
+          lines.push(react.createElement("div", { className: "clb-pop-cur" }, "▶ 启动中 / 思考中…"));
+        }
+        // 这次调用内的步骤（最多 8 条，最新的在下）
+        const trail = Array.isArray(p.trail) ? p.trail.slice(-8) : [];
+        if (trail.length) {
+          lines.push(react.createElement("div", { className: "clb-pop-line", style: { marginTop: "8px", color: "var(--dsw-alias-label-secondary)" } }, "步骤"));
+          trail.forEach(function (e, j) {
+            lines.push(react.createElement("div", { key: "t" + j, className: "clb-pop-line clb-pop-mono" },
+              (e.state === "DONE" ? "✓ " : e.state === "ERROR" ? "✗ " : "· ") + String(e.tool || "") + (e.args ? " " + argText(e.args) : "")));
+          });
+        }
+        // 结果
+        if (!running && p.lastStatus) {
+          const okSt = cur.ok === true;
+          lines.push(react.createElement("div", { className: "clb-pop-res " + (okSt ? "ok" : "err") },
+            (okSt ? "✓ 完成" : "✗ 失败") + " · " + String(p.lastStatus)));
+        } else if (running) {
+          lines.push(react.createElement("div", { className: "clb-pop-line", style: { marginTop: "8px", color: secs > 90 ? "var(--dsw-alias-state-warn-primary)" : "var(--dsw-alias-label-secondary)" } },
+            "运行中 · 无活动 " + secs + "s" + (secs > 90 ? "（长任务请耐心；疑似卡住可取消重试）" : "")));
+        }
+        body = react.createElement("div", null,
+          react.createElement("div", { className: "clb-pop-curp" },
+            react.createElement("b", null, cur.label || cur.id),
+            react.createElement("span", { className: "clb-pop-mono" }, " · " + (p.name || p.cwd || "默认目录"))),
+          lines);
       }
-      if (!sections.length) sections.push(react.createElement("div", { className: "clb-pop-empty" }, "暂无 CLI Bridge 活动"));
       return react.createElement("div", { className: "clb-pop-overlay", onClick: onClose },
-        react.createElement("div", { className: "clb-pop-panel", onClick: function (e) { e.stopPropagation(); } },
+        react.createElement("div", { className: "clb-pop-panel clb-pop-panel-sm", onClick: function (e) { e.stopPropagation(); } },
           react.createElement("div", { className: "clb-pop-head" },
-            react.createElement("span", null, "CLI Bridge"),
+            react.createElement("span", null, "CLI 调用"),
             react.createElement("button", { className: "clb-pop-close", title: "关闭 (Esc)", onClick: onClose }, "\u2715")),
-          react.createElement("div", { className: "clb-pop-body" }, sections)));
+          react.createElement("div", { className: "clb-pop-body" }, body)));
     }
 
     // per-session preset 三态判定（同 codebuddy v1.1.3：host 名单 + 客户端摘要双通道，
@@ -388,23 +385,10 @@ window.__ModuleLoader__.load({
             } catch (e) { return PRESET_UNKNOWN; }
           });
       }
-      const presetKnown = myPreset !== PRESET_UNKNOWN;
-      const metas = providerMetas(null, (s && s.providers) ? { all: Object.keys(s.providers), labels: (s.scheduling && s.scheduling.labels) } : null);
-      const iAm = {};
-      // 0.10.0：所有家 presetId 同为 cli-bridge-first（唯一预设）。「本会话 X 优先」
-      // 只有在 X 已启用时才成立 —— 否则启用 1 家会点亮 17 家。
-      const schedOrder = (s && s.scheduling && Array.isArray(s.scheduling.order)) ? s.scheduling.order : null;
-      for (const meta of metas) {
-        const b = (s && s.providers && s.providers[meta.id]) || null;
-        const hostList = (b && Array.isArray(b.presetSessions)) ? b.presetSessions : null;
-        const inHostList = !!(hostList && sessionId && hostList.indexOf(sessionId) >= 0);
-        const enabledNow = !schedOrder || schedOrder.indexOf(meta.id) >= 0;
-        const clientSaysYes = presetKnown && myPreset === meta.presetId && enabledNow;
-        iAm[meta.id] = (inHostList || clientSaysYes)
-          ? true
-          : (presetKnown ? false
-              : ((hostList && hostList.length > 0 && sessionId) ? false : null));
-      }
+        const metas = providerMetas(null, (s && s.providers) ? { all: Object.keys(s.providers), labels: (s.scheduling && s.scheduling.labels) } : null);
+        // 0.11.0：单灯不再需要「本会话是否为 X 优先」的判定（那套 iAm 三态是给
+        // 「一家一盏 + 常驻就绪灯」用的）。myPreset 的订阅保留 —— 将来若要再区分
+        // 「当前会话是否走 CLI 子代理优先」可直接用，不必重新接线。
       react.useEffect(function () {
         let alive = true; let timerId = null;
         const tick = function () {
@@ -422,36 +406,43 @@ window.__ModuleLoader__.load({
         window.addEventListener("keydown", h);
         return function () { window.removeEventListener("keydown", h); };
       }, [open]);
-      const pills = [];
-      // 陈旧过滤（0.2.1 修复「指示灯长期存在」）：stale 项目不再渲染成常亮灯。
-      // 历史事故：一次失败后 ✗ AGY 灯永久挂在那 —— 弹窗里仍列 stale 项目作历史，
-      // 但 pill 行只认新鲜活动。stale 由服务端按两态 TTL 标记（运行中 10min 防抖 /
-      // 已收口 10s 淡出，见 index.mjs 的 PROJECT_DONE_TTL_MS）。
-      // 常规会话：不调用就不出现，调用时亮，跑完 10s 内消失；
-      // 专用模式（preset 会话）：活动灯淡出后回落到下面 readyShow 的常驻「就绪」灯。
+      // ── 只留一盏灯（0.11.0 用户定案）────────────────────────────────────
+      //
+      // 「灯的话只留一盏，调用什么的时候显示什么的名字」。
+      // 之前是「一家一盏」(17 盏灯 + 就绪灯)，扫视面太散。现在：
+      //   · 没有活跃调用 → 不渲染任何灯（不占位、不常亮）
+      //   · 有活跃调用   → **一盏**灯，标签 = 该次调用所属的 CLI 名（AGY / OPENCODE …）
+      //     颜色 = 该次调用的状态（running / ok / failed / fallback）
+      //   · 多个家同时跑 → 取**最新活动**的那一个（灯下面只讲这一件事）
+      let cur = null;
       for (const meta of metas) {
         const b = (s && s.providers && s.providers[meta.id]) || null;
         if (!b) continue;
         const fresh = (Array.isArray(b.projects) ? b.projects : []).filter(function (p) { return !p.stale; });
-        const readyShow = iAm[meta.id] === true || (iAm[meta.id] === null && b.presetActive);
-        if (fresh.length) {
-          for (let i = 0; i < fresh.length; i++) pills.push(react.createElement(Pill, { key: meta.id + ":" + (fresh[i].cwd || i), p: fresh[i], label: meta.label, onClick: function () { setOpen(true); } }));
-        } else if (readyShow) {
-          const state = b.state || "idle";
-          let text = meta.label + " 就绪";
-          if (state === "running") text = meta.label + " 工作中" + (b.running > 1 ? " \u00D7" + b.running : "");
-          else if (state === "ok") text = meta.label;
-          else if (state === "failed") text = meta.label + " 失败";
-          else if (state === "fallback") text = "本地回退";
-          pills.push(react.createElement("div", { key: meta.id + ":ready", className: "clb-ind" + pillClass(state), title: meta.id + " state=" + state + " running=" + (b.running || 0), onClick: function () { setOpen(true); } },
-            react.createElement("span", { className: "clb-dot" }), react.createElement("span", null, text)));
+        for (const p of fresh) {
+          const at = p.updatedAt || p.lastAt || 0;
+          if (!cur || at > cur.at) cur = { id: meta.id, label: meta.label, project: p, at: at };
         }
       }
-      if (!pills.length) return null;
-      const light = react.createElement("div", { className: "clb-row" }, pills);
+      if (!cur) return null;
+      const p0 = cur.project || {};
+      const st0 = p0.state || "idle";
+      const running = (p0.running || 0) > 0;
+      // 「调用什么的时候显示什么的名字」：标签只说家名，活动状态交给颜色与提示。
+      // 运行中带上当前工具名，让用户不点开也知道在干什么。
+      let label = cur.label;
+      if (running && p0.current && p0.current.tool) label = cur.label + " · " + String(p0.current.tool);
+      const okSt = cur.ok;
+      const light = react.createElement("div", {
+        className: "clb-ind" + pillClass(st0),
+        title: cur.label + " [" + st0 + (running ? " \u00D7" + (p0.running || 1) : "") + "]\n" + (p0.name || p0.cwd || "") + "\n点击查看本次调用进度",
+        onClick: function () { setOpen(true); }
+      },
+        react.createElement("span", { className: "clb-dot" }),
+        react.createElement("span", null, react.createElement("b", null, label)));
       if (!open) return light;
       return react.createElement(react.Fragment, null, light,
-        react.createElement(Popup, { s: s, iAm: iAm, onClose: function () { setOpen(false); } }));
+        react.createElement(Popup, { cur: cur, now: Date.now(), onClose: function () { setOpen(false); } }));
     }
 
     // ── 设置面板（settings.section）：字段由后端 providers[id].meta.fields 驱动 ──
