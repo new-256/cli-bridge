@@ -349,7 +349,7 @@ export default function defineProvider(deps = {}) {
   const descriptor = {
     id: 'codebuddy',
     label: 'CB',
-    presetId: 'codebuddy-first',
+    presetId: 'cli-bridge-first',
     defaultBackend: DEFAULT_BACKEND,
     defaultMode: 'auto',
       exeName: 'codebuddy',

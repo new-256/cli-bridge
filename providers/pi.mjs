@@ -72,7 +72,7 @@ export default function definePi(deps) {
   const descriptor = defineProvider({
     id: 'pi',
     label: 'PI',
-    presetId: 'pi-first',
+    presetId: 'cli-bridge-first',
     exeName: 'pi',
     binEnvVars: ['PI_BIN', 'PI_CLI_BIN'],
     defaultMode: 'auto',

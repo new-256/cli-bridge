@@ -31,7 +31,7 @@ export default function defineQwen(deps) {
   const descriptor = defineProvider({
     id: 'qwen',
     label: 'QWEN',
-    presetId: 'qwen-first',
+    presetId: 'cli-bridge-first',
     exeName: 'qwen',
     binEnvVars: ['QWEN_BIN', 'QWEN_CLI'],
     defaultMode: 'auto',

@@ -50,7 +50,7 @@ export default function defineGemini(deps) {
   const descriptor = defineProvider({
     id: 'gemini',
     label: 'GEMINI',
-    presetId: 'gemini-first',
+    presetId: 'cli-bridge-first',
     exeName: 'gemini',
     binEnvVars: ['GEMINI_BIN', 'GEMINI_CLI_BIN'],
     defaultMode: 'auto',

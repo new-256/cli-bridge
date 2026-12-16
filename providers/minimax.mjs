@@ -107,7 +107,7 @@ export default function defineProvider(deps = {}) {
   }
 
   const descriptor = {
-    id: 'minimax', label: 'MINIMAX', presetId: 'minimax-first', defaultBackend: null, defaultMode: 'auto',
+    id: 'minimax', label: 'MINIMAX', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
     exeName: 'mcode', binEnvVars: ['MINIMAX_BIN', 'MCODE_BIN'], unavailableStatus: 'MINIMAX_UNAVAILABLE',
 
     // MiniMax Code 自己管理账号与模型供应商，桥不引入第二个后端概念。

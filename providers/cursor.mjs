@@ -50,7 +50,7 @@ export default function defineCursor(deps) {
   const descriptor = defineProvider({
     id: 'cursor',
     label: 'CURSOR',
-    presetId: 'cursor-first',
+    presetId: 'cli-bridge-first',
     exeName: 'cursor-agent',
     binEnvVars: ['CURSOR_BIN', 'CURSOR_AGENT_BIN'],
     defaultMode: 'auto',

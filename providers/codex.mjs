@@ -91,7 +91,7 @@ export default function defineProvider(deps = {}) {
   }
 
   const descriptor = {
-    id: 'codex', label: 'CODEX', presetId: 'codex-first', defaultBackend: null, defaultMode: 'auto',
+    id: 'codex', label: 'CODEX', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
     exeName: 'codex', binEnvVars: ['CODEX_BIN', 'CODEX_CLI'], unavailableStatus: 'CODEX_UNAVAILABLE',
 
     // 单后端：model_provider/base_url 属于 codex 自身配置，桥不引入第二后端概念。

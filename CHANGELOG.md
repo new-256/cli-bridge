@@ -9,6 +9,52 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.10.0] - 2026-12-16
+
+### Fixed（DSH 0.3.0-rc.3 升级后预设全部「加载失败」→ 家级灯也失效）
+
+DSH Desktop 今天 16:00 自动更新到 **0.3.0-rc.3**，它的 official standard 预设基线与
+我们 `preset/standard-base.mjs` 里抄的 0.2.2-rc.3 基线漂了：
+
+- `@deepseek-ai/dsh-tool-office` 这个包在 0.3.0-rc.3 已不存在 → 每一个预设的
+  `tool-office` 行都解析不到模块 → **整个预设挂载失败 = 界面上的「加载失败」**。
+- 新增 `@deepseek-ai/dsh-tool-cordis`、`@deepseek-ai/dsh-tool-document` 两个工具行（上游加的）。
+- `tool-plugin-manager` 的 disabled 表达式上游已改成 `!ctx.get('profileContext')`。
+- `tool-subagent-codex` / `tool-subagent-claude-code` 两行上游已删；`tool-fs` 的 config
+  （applyPatch:false）上游已删；`dsh-tool-plugin-market` 保持 disabled true。
+
+同步 `standard-base.mjs` 到 0.3.0-rc.3 之后，用 ELECTRON_RUN_AS_NODE 对真安装树做了
+全量 schema 校验：**414 行已校验 / 0 问题 / 0 缺包**。
+
+> 家级灯「失效」是同一个根因：预设挂载失败 → 它里面的桥接插件（`preset/*/cli-bridge.mjs`）
+> 没跑 → 没有 `ctx.emit('<id>/status')` 快照 → 灯没有数据。
+
+> 顺带：`tests/keystone/preset-config-contract.test.mjs` 之前读的是
+> `%APPDATA%\DSH Desktop\backend\dsh\node_modules`（0.2.2-rc.5 的旧树，早就不在用）。
+> 现在 Desktop 的 DSH 装在 app.asar 里、native fs 读不到 → 该组在没有
+> `DSH_NODE_MODULES` 时整体 skip，并写明原因（不再拿旧树瞎报「缺包」）。
+
+### Changed（agent 预设收成唯一一个：「CLI 子代理优先」）
+
+用户定案：「agent 预设只需要一个 cli 子代理优先即可，具体使用哪些看用户启用了几个」。
+
+- 之前 17 个 per-provider 预设（opencode-first / qoder-first / …）**不再注册**。
+- 新的唯一预设：`preset/cli-bridge-first/plugin-list.mjs`
+  - id `cli-bridge-first`，name **`CLI 子代理优先`**，order 40
+  - 插件行 = official standard 基线 + **全部 17 家**的桥接行
+  - 每个桥接行的 `apply()` 自检 `isBridgeEnabled(id)` → **未启用的家直接 return（零注册）**
+  - 所以「用哪几家」= 用户在「CLI Bridge」设置里启用的几家，没有第二个开关
+- `declareBridgePresets` 只注册这一个定义；**一家都没启用时不注册**（不给空壳预设占位）。
+- 17 家的 `descriptor.presetId` 统一改为 `cli-bridge-first`（`providerMeta(id).presetId`）；
+  client.js 的 `PROVIDERS` 兜底表同改。
+- 「本会话 X 优先」的判定 = `myPreset === cli-bridge-first` **且** 该家已启用
+  （`scheduling.order`）——否则启用 1 家会点亮 17 家。
+  `listPresetSessions(id)` 同样按 enabled 过滤。
+
+### 测试
+806 tests / 784 pass / 0 fail / 22 skip（其中 19 条是 preset-config-contract 的
+「实装树不可读 → skip」）。新增「唯一 CLI 子代理优先预设」闸门。
+
 ## [0.9.0] - 2026-12-16
 
 ### Added（ACP 真正接进运行时 + 过程回传）

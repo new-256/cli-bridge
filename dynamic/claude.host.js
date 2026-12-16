@@ -839,7 +839,7 @@ function defineProvider (deps = {}) {
   }
 
   const descriptor = {
-    id: 'claude', label: 'CLAUDE', presetId: 'claude-first', defaultBackend: null, defaultMode: 'auto',
+    id: 'claude', label: 'CLAUDE', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
     exeName: 'claude', binEnvVars: CLAUDE_BIN_ENV_VARS, unavailableStatus: 'CLAUDE_UNAVAILABLE',
 
     // 单后端：模型/凭据由 claude 自身配置（~/.claude/settings.json）决定，桥不引入第二后端。

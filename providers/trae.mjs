@@ -59,7 +59,7 @@ export default function defineTrae(deps) {
   const descriptor = defineProvider({
     id: 'trae',
     label: 'TRAE',
-    presetId: 'trae-first',
+    presetId: 'cli-bridge-first',
     exeName: 'trae-cn',
     binEnvVars: ['TRAE_BIN'],
     defaultMode: 'auto',

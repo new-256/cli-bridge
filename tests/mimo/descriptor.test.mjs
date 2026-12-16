@@ -16,7 +16,7 @@ const FIX = (f) => fileURLToPath(new URL('./fixtures/' + f, import.meta.url))
 test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
   assert.equal(provider.id, 'mimo')
   assert.equal(provider.label, 'MIMO')
-  assert.equal(provider.presetId, 'cordis-mimo')
+  assert.equal(provider.presetId, 'cli-bridge-first')
   assert.equal(provider.defaultBackend, null)
   assert.equal(provider.defaultMode, 'auto')
   assert.equal(provider.exeName, 'mimo')

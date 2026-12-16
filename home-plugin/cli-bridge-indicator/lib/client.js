@@ -22,10 +22,13 @@ window.__ModuleLoader__.load({
     // provider 展示元数据（与后端 registry 对齐；渲染顺序）。
     // ⚠ 仅作 fallback：新 CLI 接入时后端视图（providers 键 + scheduling.all/labels）是
     // 权威轴，本表不更新也只丢 presetId 的「就绪灯」优化，卡片/标签页/调度自动跟上。
+    // 0.10.0：预设收成唯一一个「CLI 子代理优先」(id: cli-bridge-first) —— 全家的
+    // presetId 都是它（后端 descriptor.presetId 同步）。「本会话 X 优先」的判定
+    // 变成「本会话用了 CLI 子代理优先预设」× 「该家已启用」（scheduling.order）。
     var PROVIDERS = [
-      { id: "agy", label: "AGY", presetId: "cordis-agy" },
-      { id: "codebuddy", label: "CB", presetId: "codebuddy-first" },
-      { id: "mimo", label: "MIMO", presetId: "cordis-mimo" }
+      { id: "agy", label: "AGY", presetId: "cli-bridge-first" },
+      { id: "codebuddy", label: "CB", presetId: "cli-bridge-first" },
+      { id: "mimo", label: "MIMO", presetId: "cli-bridge-first" }
     ];
     const PRESET_ID_OF = {};
     for (const m of PROVIDERS) PRESET_ID_OF[m.id] = m.presetId;
@@ -388,11 +391,15 @@ window.__ModuleLoader__.load({
       const presetKnown = myPreset !== PRESET_UNKNOWN;
       const metas = providerMetas(null, (s && s.providers) ? { all: Object.keys(s.providers), labels: (s.scheduling && s.scheduling.labels) } : null);
       const iAm = {};
+      // 0.10.0：所有家 presetId 同为 cli-bridge-first（唯一预设）。「本会话 X 优先」
+      // 只有在 X 已启用时才成立 —— 否则启用 1 家会点亮 17 家。
+      const schedOrder = (s && s.scheduling && Array.isArray(s.scheduling.order)) ? s.scheduling.order : null;
       for (const meta of metas) {
         const b = (s && s.providers && s.providers[meta.id]) || null;
         const hostList = (b && Array.isArray(b.presetSessions)) ? b.presetSessions : null;
         const inHostList = !!(hostList && sessionId && hostList.indexOf(sessionId) >= 0);
-        const clientSaysYes = presetKnown && myPreset === meta.presetId;
+        const enabledNow = !schedOrder || schedOrder.indexOf(meta.id) >= 0;
+        const clientSaysYes = presetKnown && myPreset === meta.presetId && enabledNow;
         iAm[meta.id] = (inHostList || clientSaysYes)
           ? true
           : (presetKnown ? false

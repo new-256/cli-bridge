@@ -9,7 +9,7 @@ const provider = defineProvider({ env: {} })
 test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
   assert.equal(provider.id, 'agy')
   assert.equal(provider.label, 'AGY')
-  assert.equal(provider.presetId, 'cordis-agy')
+  assert.equal(provider.presetId, 'cli-bridge-first')
   assert.equal(provider.defaultBackend, null)
   assert.equal(provider.defaultMode, 'auto')
   assert.equal(provider.exeName, 'agy')

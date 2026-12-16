@@ -58,7 +58,7 @@ export default function defineDsh(deps) {
   const descriptor = defineProvider({
     id: 'dsh',
     label: 'DSH',
-    presetId: 'dsh-first',
+    presetId: 'cli-bridge-first',
     exeName: 'dsh',
     binEnvVars: ['DSH_BIN', 'DSH_CLI_BIN'],
     defaultMode: 'auto',

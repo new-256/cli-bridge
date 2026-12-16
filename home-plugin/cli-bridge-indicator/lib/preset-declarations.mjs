@@ -153,6 +153,31 @@ function declareMemberPresets(ctx, out, ids) {
  *   应有语义；重新启用即恢复（注册表在宿主启动时重建）。
  *   opts.ids 显式传入时跳过调度过滤与排序（测试/手工可控）。
  */
+export const UNIFIED_PRESET_ID = 'cli-bridge-first'
+
+/**
+ * 唯一的「CLI 子代理优先」预设定义（0.10.0 起）。
+ * 插件行 = standard 基线 + 全部 provider 桥接行（各自 apply() 里 isBridgeEnabled
+ * 自检 → 未启用的零注册）。构建单源在 preset/cli-bridge-first/plugin-list.mjs。
+ */
+export async function buildUnifiedPresetDefinition() {
+  const mod = await loadPluginListDir('cli-bridge-first')
+  if (!mod) return null
+  const meta = mod.meta
+  const plugins = realize(mod.buildPlugins({}) || [], [])
+  return { id: meta.id, name: meta.name || meta.id, description: meta.description || '', order: meta.order != null ? meta.order : 40, plugins }
+}
+
+/**
+ * 在 indicator 的 ctx 上挂「agentPresets 就绪 → 注册唯一的 CLI 子代理优先预设」。
+ *
+ * 0.10.0 用户定案：「agent 预设只需要一个 cli 子代理优先即可，具体使用哪些看用户
+ * 启用了几个」。之前的 17 个 per-provider 预设（opencode-first / qoder-first …）
+ * 不再注册 —— 一个 preset 覆盖所有启用的 CLI（桥接行的 apply() 自检 isBridgeEnabled）。
+ *
+ * 一个启用的都没有 → 不注册（不给一个空壳预设占位）。
+ * opts.ids 显式传入时跳过调度过滤（测试/手工可控）。
+ */
 export function declareBridgePresets(ctx, opts) {
   let ids = (opts && opts.ids) || PROVIDER_IDS_FALLBACK
   if (!opts || !opts.ids) {
@@ -164,43 +189,40 @@ export function declareBridgePresets(ctx, opts) {
   }
   const out = []
   if (typeof ctx.inject !== 'function') return out
-  // 成员预设先注册：主预设委派行的 validate() 会经 presets.readDocument(id) 校验
-  // agentPreset 引用存在，未注册即抛 agent-preset/not-found。
-  declareMemberPresets(ctx, out, ids)
-  for (const id of ids) {
-    try {
-      ctx.inject(['agentPresets'], (child) => {
-        child.effect(() => {
-          let disposer = null
-          const registering = (async () => {
+  if (!ids.length) return out
+  const id = UNIFIED_PRESET_ID
+  try {
+    ctx.inject(['agentPresets'], (child) => {
+      child.effect(() => {
+        let disposer = null
+        const registering = (async () => {
+          try {
+            const def = await buildUnifiedPresetDefinition()
+            if (!def) { out.push({ id, ok: false, error: 'plugin-list missing' }); return }
+            disposer = await child.agentPresets.register(def)
+            out.push({ id, ok: true })
+          } catch (e) {
+            // 重复注册（双实例/用户手工声明行撞 id）等：本份放弃即可，
+            // 绝不向宿主树抛错。
+            out.push({ id, ok: false, error: String(e && e.message || e) })
             try {
-              const def = await buildPresetDefinition(id)
-              if (!def) { out.push({ id, ok: false, error: 'plugin-list missing' }); return }
-              disposer = await child.agentPresets.register(def)
-              out.push({ id, ok: true })
-            } catch (e) {
-              // 重复注册（双实例/用户手工声明行撞 id）等：本份放弃即可，
-              // 绝不向宿主树抛错。
-              out.push({ id, ok: false, error: String(e && e.message || e) })
-              try {
-                if (child.logger && typeof child.logger.warn === 'function') {
-                  child.logger.warn('cli-bridge: preset ' + id + ' registration skipped: ' + (e && e.message || e))
-                }
-              } catch (_) { }
-            }
-          })()
-          return async () => {
-            try { await registering } catch (_) { }
-            if (typeof disposer === 'function') {
-              try { await disposer() } catch (_) { }
-            }
-            disposer = null
+              if (child.logger && typeof child.logger.warn === 'function') {
+                child.logger.warn('cli-bridge: preset ' + id + ' registration skipped: ' + (e && e.message || e))
+              }
+            } catch (_) { }
           }
-        }, 'cli-bridge: preset declaration ' + id)
-      })
-    } catch (e) {
-      out.push({ id, ok: false, error: String(e && e.message || e) })
-    }
+        })()
+        return async () => {
+          try { await registering } catch (_) { }
+          if (typeof disposer === 'function') {
+            try { await disposer() } catch (_) { }
+          }
+          disposer = null
+        }
+      }, 'cli-bridge: preset declaration ' + id)
+    })
+  } catch (e) {
+    out.push({ id, ok: false, error: String(e && e.message || e) })
   }
   return out
 }
@@ -209,4 +231,3 @@ export function declareBridgePresets(ctx, opts) {
 // preset 声明自动跟上；本模块与 settings.mjs 同 realm（host 半启动时已把 registry 加载进
 // 进程），导入 registry 不引入新依赖面。导出名保留 FALLBACK 供旧引用兼容。
 export const PROVIDER_IDS_FALLBACK = PROVIDER_IDS.slice()
-

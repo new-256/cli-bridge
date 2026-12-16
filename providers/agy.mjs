@@ -231,7 +231,7 @@ export default function defineProvider(deps = {}) {
   }
 
     const descriptor = {
-      id: 'agy', label: 'AGY', presetId: 'cordis-agy', defaultBackend: null, defaultMode: 'auto',
+      id: 'agy', label: 'AGY', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
       exeName: 'agy', binEnvVars: ['AGY_BIN', 'AGY_CLI'], unavailableStatus: 'AGY_UNAVAILABLE',
 
       // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。

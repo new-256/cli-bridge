@@ -50,7 +50,7 @@ export default function defineCopilot(deps) {
   const descriptor = defineProvider({
     id: 'copilot',
     label: 'COPILOT',
-    presetId: 'copilot-first',
+    presetId: 'cli-bridge-first',
     exeName: 'copilot',
     binEnvVars: ['COPILOT_BIN', 'COPILOT_CLI_BIN'],
     defaultMode: 'auto',

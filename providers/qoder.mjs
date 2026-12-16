@@ -92,7 +92,7 @@ export default function defineQoder(deps) {
   const descriptor = defineProvider({
     id: 'qoder',
     label: 'QODER',
-    presetId: 'qoder-first',
+    presetId: 'cli-bridge-first',
     exeName: 'qodercli',
     binEnvVars: ['QODER_BIN', 'QODER_CLI_BIN'],
     defaultMode: 'auto',

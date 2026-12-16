@@ -103,7 +103,7 @@ export default function defineZcode(deps) {
   const descriptor = defineProvider({
     id: 'zcode',
     label: 'ZCODE',
-    presetId: 'zcode-first',
+    presetId: 'cli-bridge-first',
     exeName: 'zcode',
     binEnvVars: ['ZCODE_BIN', 'ZCODE_CLI_BIN'],
     defaultMode: 'auto',

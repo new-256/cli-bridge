@@ -337,7 +337,7 @@ test('模块导出契约：name / inject / apply（preset 形态）', async () =
 test('描述符：presetId / exeName / 三件套 + minimax_models', () => {
   const p = mk()
   assert.equal(p.id, 'minimax')
-  assert.equal(p.presetId, 'minimax-first')
+  assert.equal(p.presetId, 'cli-bridge-first')
   assert.equal(p.exeName, 'mcode')
   assert.equal(p.unavailableStatus, 'MINIMAX_UNAVAILABLE')
   assert.deepEqual(

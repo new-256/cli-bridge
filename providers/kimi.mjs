@@ -49,7 +49,7 @@ export default function defineKimi(deps) {
   const descriptor = defineProvider({
     id: 'kimi',
     label: 'KIMI',
-    presetId: 'kimi-first',
+    presetId: 'cli-bridge-first',
     exeName: 'kimi',
     binEnvVars: ['KIMI_BIN', 'KIMI_CLI_BIN'],
     defaultMode: 'auto',

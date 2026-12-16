@@ -312,6 +312,13 @@ export function apply(ctx) {
     try {
       const d = descriptors[id]
       if (!d || !d.presetId) return []
+      // 0.10.0：唯一预设 cli-bridge-first 覆盖所有启用家（各家 presetId 都是它）。
+      // 未启用的家不该被算成「本会话该家优先」→ 用调度 order 过滤。
+      try {
+        const snap0 = effectiveSettings({ env: process.env })
+        const order0 = schedulingOf(snap0, { env: process.env }).order
+        if (Array.isArray(order0) && order0.indexOf(id) < 0) return []
+      } catch (e) { /* 调度读不到 → 不过滤 */ }
       const agents = typeof ctx.get === 'function' ? ctx.get('agents') : undefined
       const presets = typeof ctx.get === 'function' ? ctx.get('agentPresets') : undefined
       if (!agents || typeof agents.list !== 'function') return []

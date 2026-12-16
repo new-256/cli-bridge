@@ -13,7 +13,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildPresetDefinition, PKG_NAME } from '../../home-plugin/cli-bridge-indicator/lib/preset-declarations.mjs'
+import { buildPresetDefinition, buildUnifiedPresetDefinition, UNIFIED_PRESET_ID, PKG_NAME } from '../../home-plugin/cli-bridge-indicator/lib/preset-declarations.mjs'
+import { PROVIDER_IDS } from '../../providers/registry.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PRESET_DIRS = { agy: 'agy-first', codebuddy: 'codebuddy-first', mimo: 'mimo-first' }
@@ -57,6 +58,23 @@ for (const id of delivered) {
   })
 }
 
-if (!delivered.length) {
-  test('preset-declarations: no plugin-list delivered yet (skipped)', (t) => { t.skip('awaiting provider commits') })
-}
+  if (!delivered.length) {
+    test('preset-declarations: no plugin-list delivered yet (skipped)', (t) => { t.skip('awaiting provider commits') })
+  }
+
+// 0.10.0 用户定案：「agent 预设只需要一个 cli 子代理优先即可，具体使用哪些看用户启用了几个」
+test('唯一「CLI 子代理优先」预设：一个定义覆盖全部 17 家桥接行', async () => {
+  const def = await buildUnifiedPresetDefinition()
+  assert.ok(def, 'unified definition must resolve')
+  assert.equal(def.id, 'cli-bridge-first')
+  assert.equal(def.id, UNIFIED_PRESET_ID)
+  assert.equal(def.name, 'CLI 子代理优先')
+  assert.ok(Array.isArray(def.plugins) && def.plugins.length > PROVIDER_IDS.length, 'standard rows + 17 bridge rows')
+  for (const id of PROVIDER_IDS) {
+    const row = def.plugins.find((r) => r.id === 'cli-bridge-' + id)
+    assert.ok(row, 'bridge row for ' + id + ' present')
+    assert.equal(row.name, PKG_NAME + '/preset-' + id, 'bridge row name for ' + id)
+  }
+  // 一家都不少：桥接行数 = PROVIDER_IDS 数（一家一行）
+  assert.equal(def.plugins.filter((r) => r.id.startsWith('cli-bridge-')).length, PROVIDER_IDS.length)
+})

@@ -187,7 +187,11 @@ function captureOrder(io) {
   return { seen, out, flush: () => new Promise((r) => setTimeout(r, 50)) }
 }
 
-test('declareBridgePresets：缺省 = 注册表顺序注册全部 preset', async () => {
+// 0.10.0 用户定案：「agent 预设只需要一个 cli 子代理优先即可，具体使用哪些看
+// 用户启用了几个」—— 不再按 provider 逐个注册（opencode-first / qoder-first …）。
+// 只有一个 id：cli-bridge-first；它的桥接行覆盖全部 provider，各行的 apply()
+// 自检 isBridgeEnabled(id) → 未启用的零注册（「用哪几家」由启用面决定）。
+test('declareBridgePresets：默认只注册一个「CLI 子代理优先」预设', async () => {
   const prevFile = process.env.CLI_BRIDGE_SETTINGS_FILE
   const prevPin = process.env.CLI_BRIDGE_PROVIDER
   process.env.CLI_BRIDGE_SETTINGS_FILE = join(tmpdir(), 'clbgate-none-' + process.pid + '.json')
@@ -195,20 +199,15 @@ test('declareBridgePresets：缺省 = 注册表顺序注册全部 preset', async
   try {
     const c = captureOrder({ env: process.env, readFileSync: () => { throw new Error('ENOENT') }, path: null })
     await c.flush()
-    const ids = c.seen.filter((x) => typeof x === 'string').map((x) => x)
-    // 期望 = 先注册各 provider 的【成员预设】（0.2.1 起角色人格只能作为独立预设存在，
-    // 且必须先于主预设：委派行 validate() 会经 readDocument 校验引用存在），
-    // 再按注册表顺序注册 provider preset（从描述符派生，新增 provider 零改动）。
-    assert.deepEqual(ids, [...memberPresetIds(IDS), ...IDS.map((id) => PRESET_OF[id])], 'member presets first, then all providers in registry order')
+    const ids = c.seen.filter((x) => typeof x === 'string')
+    assert.deepEqual(ids, ['cli-bridge-first'], 'one unified preset only')
   } finally {
     if (prevFile === undefined) delete process.env.CLI_BRIDGE_SETTINGS_FILE; else process.env.CLI_BRIDGE_SETTINGS_FILE = prevFile
     if (prevPin === undefined) delete process.env.CLI_BRIDGE_PROVIDER; else process.env.CLI_BRIDGE_PROVIDER = prevPin
   }
 })
 
-// 0.2.5 行为变更（用户定案）：预设只注册**启用面**。
-// 停用的 CLI 不该在预设列表里占位 —— 选中它等于立刻撞上一个零注册的桥，纯噪音。
-test('declareBridgePresets：只注册启用的 provider，禁用面不进预设目录', async () => {
+test('declareBridgePresets：启用了谁不影响注册的 preset 数（只有一个）', async () => {
   const p = settingsFileWith({ _scheduling: { enabled: ['codebuddy'], priority: ['codebuddy', 'mimo', 'agy'] } })
   const prevFile = process.env.CLI_BRIDGE_SETTINGS_FILE
   process.env.CLI_BRIDGE_SETTINGS_FILE = p
@@ -221,12 +220,10 @@ test('declareBridgePresets：只注册启用的 provider，禁用面不进预设
   }
   await c.flush()
   const ids = c.seen.filter((x) => typeof x === 'string')
-  // 只启用 codebuddy → 只有 codebuddy-first 被注册；mimo/agy/opencode 均不出现
-  // （codebuddy 没有成员预设，故此处不出现任何成员 id）。
-  assert.deepEqual(ids, [...memberPresetIds(['codebuddy']), PRESET_OF.codebuddy], 'only enabled providers register their preset')
+  assert.deepEqual(ids, ['cli-bridge-first'], 'enabled set does not change the preset identity')
 })
 
-test('declareBridgePresets：多面启用时按 priority 顺序注册', async () => {
+test('declareBridgePresets：多面启用 → 仍只有一个（不再按 priority 多个）', async () => {
   const p = settingsFileWith({ _scheduling: { enabled: ['agy', 'mimo'], priority: ['mimo', 'agy', 'codebuddy'] } })
   const prevFile = process.env.CLI_BRIDGE_SETTINGS_FILE
   process.env.CLI_BRIDGE_SETTINGS_FILE = p
@@ -239,8 +236,23 @@ test('declareBridgePresets：多面启用时按 priority 顺序注册', async ()
   }
   await c.flush()
   const ids = c.seen.filter((x) => typeof x === 'string')
-  // 成员预设先于其所属 provider 的主预设；provider 之间按 priority ∩ enabled。
-  assert.deepEqual(ids, [...memberPresetIds(['agy', 'mimo']), PRESET_OF.mimo, PRESET_OF.agy], 'members first, then order = priority ∩ enabled')
+  assert.deepEqual(ids, ['cli-bridge-first'], 'still exactly one preset')
+})
+
+test('declareBridgePresets：全关 = 一个都不注册（不给空壳预设占位）', async () => {
+  const p = settingsFileWith({ _scheduling: { enabled: [], priority: [] } })
+  const prevFile = process.env.CLI_BRIDGE_SETTINGS_FILE
+  process.env.CLI_BRIDGE_SETTINGS_FILE = p
+  const prevHome = process.env.DSH_HOME
+  process.env.DSH_HOME = 'X:\\__never_used__'
+  let c
+  try { c = captureOrder(undefined) } finally {
+    if (prevFile === undefined) delete process.env.CLI_BRIDGE_SETTINGS_FILE; else process.env.CLI_BRIDGE_SETTINGS_FILE = prevFile
+    if (prevHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prevHome
+  }
+  await c.flush()
+  const ids = c.seen.filter((x) => typeof x === 'string')
+  assert.deepEqual(ids, [], 'no enabled provider → no preset')
 })
 
 test('declareBridgePresets：opts.ids 显式传入 = 跳过调度（测试/手工可控）', async () => {
@@ -263,7 +275,8 @@ test('declareBridgePresets：opts.ids 显式传入 = 跳过调度（测试/手�
   })
   const seen = c
   await new Promise((r) => setTimeout(r, 50))
-  assert.equal(seen.filter((x) => typeof x === 'string').length, IDS.length + memberPresetIds(IDS).length, 'explicit ids ignore the all-disabled file (members included)')
+  assert.equal(seen.filter((x) => typeof x === 'string').length, 1, 'explicit ids -> still one unified preset')
+  assert.equal(seen.filter((x) => typeof x === 'string')[0], 'cli-bridge-first')
 })
 
 test('declareBridgePresets：ctx 无 inject（旧宿主/非组合根）→ 返回空表不抛', () => {

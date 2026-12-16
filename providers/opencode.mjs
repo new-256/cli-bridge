@@ -176,7 +176,7 @@ export default function defineProvider(deps = {}) {
   }
 
   const descriptor = {
-    id: 'opencode', label: 'OPENCODE', presetId: 'opencode-first', defaultBackend: null, defaultMode: 'auto',
+    id: 'opencode', label: 'OPENCODE', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
     exeName: 'opencode-cli', binEnvVars: ['OPENCODE_BIN', 'OPENCODE_CLI'], unavailableStatus: 'OPENCODE_UNAVAILABLE',
 
     // ACP 传输声明（见 docs/ARCHITECTURE-LAYERS.md §3）。

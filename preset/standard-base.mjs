@@ -52,7 +52,7 @@ export function standardPluginRows() {
     { id: 'tool-bash', name: '@deepseek-ai/dsh-tool-bash', disabled: jsExpr("process.platform === 'win32'") },
     { id: 'tool-pwsh', name: '@deepseek-ai/dsh-tool-pwsh', disabled: jsExpr("process.platform !== 'win32'") },
     // 与上游一致：不随 edit 再放出 apply_patch 工具（edit 已覆盖其全部能力）。
-    { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: false } },
+    { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
     { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
     { id: 'tool-jobs', name: '@deepseek-ai/dsh-tool-jobs' },
     { id: 'tool-schedule', name: '@deepseek-ai/dsh-tool-schedule' },
@@ -100,12 +100,6 @@ export function standardPluginRows() {
         { id: 'tool-subagent-fork', name: '@deepseek-ai/dsh-tool-subagent', config: {
           provider: 'fork', toolName: 'subagent_fork',
         } },
-        { id: 'tool-subagent-codex', name: '@deepseek-ai/dsh-tool-subagent', disabled: true, config: {
-          provider: 'codex', toolName: 'subagent_codex', maxDepth: 'provider-managed',
-        } },
-        { id: 'tool-subagent-claude-code', name: '@deepseek-ai/dsh-tool-subagent', disabled: true, config: {
-          provider: 'claude-code', toolName: 'subagent_claude_code', maxDepth: 'provider-managed',
-        } },
         { id: 'workflow-ptc', name: '@deepseek-ai/dsh-workflow-ptc', config: { provider: 'spawn' } },
         { id: 'tool-workflow', name: '@deepseek-ai/dsh-tool-workflow' },
         // tool-ralph 行已移除：ralph 能力由 @deepseek-ai/dsh-experimental-ralph-bundle
@@ -115,9 +109,10 @@ export function standardPluginRows() {
     { id: 'tool-ask-user', name: '@deepseek-ai/dsh-tool-ask-user' },
     { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo', config: { allowParallelInProgress: true } },
     { id: 'tool-web', name: '@deepseek-ai/dsh-tool-web', config: { fetch: true, searchTimeoutMs: 60000 } },
+    { id: 'tool-cordis', name: '@deepseek-ai/dsh-tool-cordis' },
     { id: 'present', name: '@deepseek-ai/dsh-tool-present' },
-    { id: 'tool-office', name: '@deepseek-ai/dsh-tool-office' },
-    { id: 'tool-plugin-manager', name: '@deepseek-ai/dsh-plugin-manager/tools', disabled: true },
+    { id: 'tool-document', name: '@deepseek-ai/dsh-tool-document' },
+    { id: 'tool-plugin-manager', name: '@deepseek-ai/dsh-plugin-manager/tools', disabled: jsExpr("!ctx.get('profileContext')") },
     { id: 'tool-plugin-market', name: '@deepseek-ai/dsh-plugin-market/tools', disabled: true },
   ]
 }

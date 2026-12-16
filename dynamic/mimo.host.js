@@ -870,7 +870,7 @@ function defineProvider (deps = {}) {
   }
 
     const descriptor = {
-      id: 'mimo', label: 'MIMO', presetId: 'cordis-mimo', defaultBackend: null, defaultMode: 'auto',
+      id: 'mimo', label: 'MIMO', presetId: 'cli-bridge-first', defaultBackend: null, defaultMode: 'auto',
       exeName: 'mimo', binEnvVars: ['MIMO_BIN', 'MIMO_CLI'], unavailableStatus: 'MIMO_UNAVAILABLE',
 
       // ACP 传输声明（docs/ARCHITECTURE-LAYERS.md §3）。

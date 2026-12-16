@@ -55,10 +55,11 @@ const MEMBER_PRESET_DIRS = ['mimo-member']
 const PRESET_DIRS = [...Object.values(BRIDGE_PRESET_DIRS), ...MEMBER_PRESET_DIRS]
 
 // ── 实装包根解析（DSH_NODE_MODULES 优先）──────────────────────────────────────
-const DSH_NM_CANDIDATES = [
-  process.env.DSH_NODE_MODULES,
-  process.env.APPDATA ? join(process.env.APPDATA, 'DSH Desktop', 'backend', 'dsh', 'node_modules') : null,
-].filter((p) => typeof p === 'string' && p.length > 0)
+  // 0.3.0 起 DSH Desktop 装在 app.asar 里（native fs 读不到 asar 内路径）；
+  // 旧的 `backend\dsh` 树是 0.2.2-rc.5 的遗留，拿它校验会对着过时的 schema，
+  // 反而在 0.3.0 升级后假报「缺包」（实测：dsh-tool-document 在旧树里没有）。
+  // → 只认显式 DSH_NODE_MODULES（可读的实装树副本）；否则整组 skip（明说原因）。
+  const DSH_NM_CANDIDATES = [process.env.DSH_NODE_MODULES].filter((p) => typeof p === 'string' && p.length > 0)
 const DSH_NM = DSH_NM_CANDIDATES.find((p) => existsSync(p)) || null
 
 const SELF_ANCHOR = join(ROOT, 'package.json')

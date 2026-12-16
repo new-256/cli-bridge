@@ -19,7 +19,7 @@ test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
   const p = mk()
   assert.equal(p.id, 'codebuddy')
   assert.equal(p.label, 'CB')
-  assert.equal(p.presetId, 'codebuddy-first')
+  assert.equal(p.presetId, 'cli-bridge-first')
   assert.equal(p.defaultBackend, 'codebuddy')
   assert.equal(p.defaultMode, 'auto')
   assert.equal(p.exeName, 'codebuddy')

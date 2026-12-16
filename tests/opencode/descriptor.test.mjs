@@ -72,7 +72,7 @@ test('parseModelList：空/畸形输入返回空数组（不抛）', () => {
 test('契约 ★ 字段齐备（PROVIDER-CONTRACT.md §1）', () => {
   assert.equal(provider.id, 'opencode')
   assert.equal(provider.label, 'OPENCODE')
-  assert.equal(provider.presetId, 'opencode-first')
+  assert.equal(provider.presetId, 'cli-bridge-first')
   assert.equal(provider.defaultBackend, null)
   assert.equal(provider.defaultMode, 'auto')
   assert.equal(provider.exeName, 'opencode-cli')
