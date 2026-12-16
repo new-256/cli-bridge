@@ -125,6 +125,20 @@ function createLineStream(consumeLine) {
 }
 
 // ── 状态引擎（按 provider + 项目目录聚合的运行状态表）─────────────────────────
+// ACP 成功的状态名要跟该家的 isSuccessStatus 对上：老四家认 'SUCCESS'，
+// scaffold 家认 'ok'（provider-kit 的默认 isSuccessStatus）。写死一个会让另一
+// 半的指示灯判成 failed（实测：opencode 的 ACP 成功被全局判成 failed）。
+function acpOkStatus(provider) {
+  try {
+    const f = provider && provider.isSuccessStatus
+    if (typeof f === 'function') {
+      if (f('SUCCESS')) return 'SUCCESS'
+      if (f('ok')) return 'ok'
+    }
+  } catch (e) { /* 判定函数抛错：退回默认 */ }
+  return 'SUCCESS'
+}
+
 // opts: { provider: <descriptor>, publish(snapshot) }
 // 快照结构（顶层为全局聚合，向后兼容单 provider 消费者）：
 //   { provider, state, running, lastStatus, lastAt, lastSessionId, lastBackend,
@@ -172,7 +186,13 @@ function createStatusEngine(opts) {
     }
     trail.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
     trail = trail.slice(-MAX_TRAIL)
-    const state = running > 0 ? 'running' : (fallbackActive ? 'fallback' : (lastStatus ? (lastStatus === 'SUCCESS' ? 'ok' : 'failed') : 'idle'))
+    // 各家的成功状态词表不一样：老四家用 'SUCCESS'，scaffold 家的 isSuccessStatus 是
+    // (st)=>st==='ok'。以前这里硬编码 === 'SUCCESS' → scaffold 家（10 家）的
+    // 全局 state 恒为 'failed'（res.ok 已为 true 也没用）。用 provider 的判定函数。
+    const isOkStatus = (provider && typeof provider.isSuccessStatus === 'function')
+      ? function (st) { return !!provider.isSuccessStatus(st) }
+      : function (st) { return st === 'SUCCESS' }
+    const state = running > 0 ? 'running' : (fallbackActive ? 'fallback' : (lastStatus ? (isOkStatus(lastStatus) ? 'ok' : 'failed') : 'idle'))
     return { state, running, lastStatus, lastAt, lastSessionId, lastBackend, fallbackActive, current, trail, runs, totalTokens, updatedAt }
   }
 
@@ -227,6 +247,19 @@ function createStatusEngine(opts) {
     emit()
   }
 
+  // ── ACP 的 session/update 折叠（与 foldEvent 同形的第二个入口）─────────────
+  // acp-run.mjs 的 foldAcpUpdate 是纯函数（不依赖 provider），由 coreExecute
+  // 动态 import 成功后经 setAcpFold 注入 —— 这样 bridge-kit 不 import 任何模块
+  // （沙箱纪律），ACP 逻辑也只有一份。
+  let acpFold = null
+  function setAcpFold(fn) { acpFold = typeof fn === 'function' ? fn : null }
+  function foldAcpUpdate(update, cwd) {
+    const p = ensureProject(cwd)
+    p.updatedAt = Date.now()
+    if (acpFold) { try { acpFold(update, p, { summarizeArgs: summarizeArgs, MAX_ARG_LEN: MAX_ARG_LEN, MAX_TRAIL: MAX_TRAIL }) } catch (e) {} }
+    emit()
+  }
+
   // 会话路由（cwd + backend 一次解析）。续接（--resume/--continue）时未给 cwd
   // 则回落到该 session 所在项目的 cwd（否则换目录报找不到会话）。
   function resolveTarget(args, fallbackCwd) {
@@ -247,7 +280,7 @@ function createStatusEngine(opts) {
 
   function resolveCwd(args, fallbackCwd) { return resolveTarget(args, fallbackCwd).cwd }
 
-  return { providerId, projects, sessions, ensureProject, globalStatus, statusSnapshot, begin, end, foldEvent, resolveCwd, resolveTarget }
+  return { providerId, projects, sessions, ensureProject, globalStatus, statusSnapshot, begin, end, foldEvent, foldAcpUpdate, setAcpFold, resolveCwd, resolveTarget }
 }
 
 // ── 回退弹窗三选一（provider 名注入）──────────────────────────────────────────
@@ -536,6 +569,71 @@ function createRunner(o) {
 
     engine.begin(cwd)
     try {
+      // ── ACP 传输路径（0.9.0）─────────────────────────────────────────────
+      //
+      // provider 声明了 transports.acp → 走 ACP 协议（JSON-RPC over stdio）：
+      //   initialize → session/new → session/prompt
+      // 过程回传：session/update 通知 → engine.foldAcpUpdate → current / trail
+      //   → 家级灯（indicator）+ *_status 都能实时看到（与 exec 的 foldEvent 同一条展示）。
+      //
+      // 只有「全新会话」（无 sessionId / 非 continueLatest）才走 ACP ——
+      // 续接目前仍走 exec 的 --resume（ACP 的 session/load 各家能力不齐，暂不启用）。
+      //
+      // 任何 ACP 失败（spawn/initialize/session/prompt）都**不静默**：
+      // 记下 transportFallback=从 acp 落到 exec 的 reason，然后照常跑 exec。
+      let acpFallback = null
+      if (provider.transports && provider.transports.acp && !args.sessionId && !args.continueLatest) {
+        let acpMod = null
+        try { acpMod = await import('./acp-run.mjs') } catch (e) { acpMod = null }
+        if (acpMod && typeof acpMod.runAcpTurn === 'function') {
+          try {
+            const ac = provider.transports.acp
+            const acBin = String(ac.bin || provider.exeName || '')
+            let acpSpec
+            if (acBin === String(provider.exeName || '')) {
+              // 适配器的 bin 就是 CLI 本身（非遗配器型）：用已解析的 exePrefix ——
+              // 它和 exec 走同一条 resolveExe（尊重 binPath 设置 / AGY_BIN 等环境变量 / PATH）。
+              // 否则测试注入的假 CLI、用户的 binPath 设置对 ACP 都无效。
+              const ep = Array.isArray(exePrefix) ? exePrefix.slice() : [String(exePrefix)]
+              acpSpec = { bin: ep[0], argv: ep.slice(1).concat(Array.isArray(ac.argv) ? ac.argv : []), binEnv: ac.binEnv || null }
+            } else {
+              // 适配器型（claude-agent-acp / codex-acp / pi-acp）：bin 是适配器，argv 原样
+              acpSpec = { bin: acBin, argv: Array.isArray(ac.argv) ? ac.argv.slice() : [], binEnv: ac.binEnv || null }
+            }
+            if (built.env && typeof built.env === 'object') {
+              acpSpec.spawnOpts = { env: Object.assign({}, (typeof process !== 'undefined' && process.env) || {}, built.env) }
+            }
+            try { engine.setAcpFold(acpMod.foldAcpUpdate) } catch (e) { /* 老引擎没有这个钩子：只是没有实时步骤 */ }
+            const t0 = Date.now()
+            const r = await acpMod.runAcpTurn({
+              spec: acpSpec,
+              deps: { env: (typeof process !== 'undefined' && process.env) || {} },
+              cwd: cwd,
+              promptText: String(args.prompt || ''),
+              timeoutMs: (built.timeoutSec || 600) * 1000,
+              onUpdate: function (u) { try { engine.foldAcpUpdate(u, cwd) } catch (e) {} },
+              signal: exec ? exec.signal : undefined
+            })
+            const acpRes = mk({
+              ok: !!r.ok,
+              // 成功状态名要跟该家的 isSuccessStatus 对上：老四家认 'SUCCESS'，
+              // scaffold 家认 'ok'。写死一个会让另一半的指示灯判成 failed。
+              status: r.ok ? acpOkStatus(provider) : 'ACP_FAILED',
+              response: String(r.text || ''),
+              sessionId: r.sessionId || null,
+              durationSeconds: Math.round((Date.now() - t0) / 100) / 10,
+              mode: built.mode,
+              backend: backend,
+              transport: 'acp'
+            })
+            if (r.usage && typeof r.usage.totalTokens === 'number') acpRes.totalTokens = r.usage.totalTokens
+            if (!r.ok) acpRes.stderr = 'ACP stopReason=' + String(r.stopReason || '?')
+            engine.end(acpRes, cwd); return acpRes
+          } catch (e) {
+            acpFallback = { from: 'acp', to: 'exec', reason: String(e && e.message || e) }
+          }
+        }
+      }
       let attempt = 0, cliRetried = false, res
       while (true) {
         attempt += 1
@@ -552,6 +650,9 @@ function createRunner(o) {
         if (decision === 'fallback') { res = fallbackResult(res, built.mode, provider); break }
         if (decision === 'retry' && attempt < 2) continue
         break
+      }
+      if (acpFallback && res && typeof res === 'object') {
+        try { res.transportFallback = acpFallback } catch (e) { /* 冻结结果对象 */ }
       }
       engine.end(res, cwd); return res
     } catch (e) {

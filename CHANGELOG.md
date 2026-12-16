@@ -9,6 +9,75 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.9.0] - 2026-12-16
+
+### Added（ACP 真正接进运行时 + 过程回传）
+
+**之前 ACP 只做到「initialize 握手验证」** —— `core/acp-transport.mjs` +
+`providers/acp/*` 只有 `scripts/verify-acp-live.mjs` 和测试在用；
+`coreExecute` 里没有任何 transport 判断，所有 `*_run` 都走 exec（spawn + JSON-lines）。
+
+现在 `coreExecute` 在 `engine.begin(cwd)` 之后、exec 循环之前加了 ACP 分支：
+
+```
+provider.transports.acp 存在 && 非续接（无 sessionId / continueLatest）
+  → runAcpTurn: initialize → session/new → session/prompt
+  → session/update 通知 → engine.foldAcpUpdate → current / trail
+  → 家级灯（indicator）+ *_status 都能实时看到
+```
+
+**过程回传**（用户要求）：ACP 的 `session/update` 通知逐条映射成与 exec 的
+foldStreamEvent 同形的 project 状态（current / trail）：
+
+| sessionUpdate | 折成 |
+| --- | --- |
+| `tool_call` | 新 step（ACTIVE）+ current = 工具名（title） |
+| `tool_call_update` status=completed/failed | 该 step → DONE / ERROR，清 current |
+| `agent_message_chunk` | current = typing + 文本预览 |
+| `agent_thought_chunk` | current = thinking |
+| `plan` | current = plan（条数 + 第一条） |
+
+数据流向与 exec 完全同一条（engine → publish → indicator / status），不另起展示。
+
+### 新增文件 / 方法
+
+- `core/acp-run.mjs` — `runAcpTurn()`（回合执行）、`foldAcpUpdate()`、`pickAllowOption()`
+- `core/acp-transport.mjs` 补 session 级方法：`sessionNew` / `sessionPrompt` / `sessionLoad` / `sessionCancel`
+- `core/bridge-kit.mjs` — `engine.foldAcpUpdate` / `setAcpFold` + `coreExecute` ACP 分支
+- `session/request_permission`（ACP 服务端→客户端请求）自动批准：取 allow_once（其次
+  allow_always）的 optionId 回 `{outcome:{outcome:'selected',optionId}}`；没有 allow
+  选项就回 cancelled。未知服务端请求回 -32601。
+
+### 纪律：失败要响亮
+
+ACP 任何失败（spawn / initialize / session/prompt）都会在结果里记
+`transportFallback = { from:'acp', to:'exec', reason }`，然后**照常回落 exec**。
+不静默。
+
+**只对新会话**：续接（sessionId / continueLatest）仍走 exec 的 `--resume`
+（ACP 的 session/load 各家能力不齐，暂不启用）。
+**动态沙箱形态**不会走 ACP（沙箱禁 import → 动态 import 失败 → 走 exec 原路径）。
+
+### 顺带修掉两个 scaffold 的既有缺陷（排查时发现）
+
+1. **scaffold 家的 buildResult 缺 `ok` / `response`** —— 它们只返回
+   `{status,text,sessionId}`，而 bridge-kit 的 coreExecute 读 `res.ok` /
+   `renderResult` 读 `v.response` → 10 家 scaffold provider 的 `*_run` 会被
+   渲染成 `FAILED` 且正文为空。在 provider-kit 的 buildResult 包装层做归一
+   （`status==='ok'`→`ok:true`、`text`→`response`、补 mode/backend/exitCode/stderr）。
+2. **`globalStatus` 硬编码 `lastStatus === 'SUCCESS'`** —— scaffold 的成功状态是
+   `'ok'`，导致全局 state 恒为 failed。改用 `provider.isSuccessStatus`。
+   ACP 的成功状态名也跟随该家：老四家认 'SUCCESS'，scaffold 家认 'ok'。
+
+### 实测（本机）
+
+- `opencode` 走 ACP：`transport=acp ok=true status=SUCCESS` 10s，sessionId 拿到，
+  trail 出现 `[ACTIVE] read` → `[DONE] read`（读 package.json 的提示词）。
+- 假 ACP agent 的 8 条闸门（fold / permission / 端到端 / fallback）全绿。
+
+### 测试
+804 tests / 801 pass / 0 fail / 3 skip（新增 `tests/acp/acp-run.test.mjs` 8 条）。
+
 ## [0.8.8] - 2026-12-15
 
 ### Fixed（升级/安装按钮遮挡卡片信息）

@@ -207,6 +207,34 @@ ACP（Agent Client Protocol）是 JSON-RPC over stdio，属于**第 1 层的传�
 4. **零行为改动**：现有 provider 描述符仍在旧单文件形态；新能力全是可选字段，
    旧调用点、工具名、preset id、client load id 一个不动。
 
+### 3.5 ACP 执行路径（0.9.0 起真正接线）
+
+以前 ACP 层只做到「initialize 握手验证」（`scripts/verify-acp-live.mjs` + 测试）——
+运行时的 `coreExecute` 里没有任何 transport 判断，所有 `*_run` 走 exec。
+0.9.0 起 `coreExecute` 在 `engine.begin(cwd)` 之后、exec 循环之前插了 ACP 分支：
+
+```
+provider.transports.acp 存在 && 非续接（无 sessionId / continueLatest）
+   → await import('./acp-run.mjs') → runAcpTurn(...)
+   → initialize → session/new → session/prompt
+   → session/update 通知 → engine.foldAcpUpdate → current / trail
+   → 家级灯（indicator）+ *_status 都能实时看到
+```
+
+| 文件 | 职责 |
+| --- | --- |
+| `core/acp-run.mjs` | ACP 回合执行：initialize → session/new → session/prompt；`session/update` → `foldAcpUpdate`（与 exec 的 foldStreamEvent 同形）；`session/request_permission` 自动批准（pickAllowOption） |
+| `core/acp-transport.mjs` | 加 session 级方法：`sessionNew` / `sessionPrompt` / `sessionLoad` / `sessionCancel` |
+| `core/bridge-kit.mjs` | `createStatusEngine().foldAcpUpdate` + `setAcpFold`；`coreExecute` 的 ACP 分支 |
+
+**失败要响亮**：ACP 任何失败（spawn / initialize / session）都会把
+`res.transportFallback = { from:'acp', to:'exec', reason }` 写进结果，再回落 exec。
+**不静默**。
+
+**只对新会话**：续接（sessionId / continueLatest）仍走 exec 的 `--resume`
+（ACP 的 session/load 各家能力不齐，暂不启用）。
+**动态沙箱形态**不会走 ACP（沙箱禁 import → 动态 import 失败 → 静默走 exec 原路径）。
+
 ## 4. 新增一家 CLI 的成本（目标）
 
 分层前：**≈400 行**（含大量 DSH 样板重复）。

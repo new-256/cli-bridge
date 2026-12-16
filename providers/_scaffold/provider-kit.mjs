@@ -156,7 +156,22 @@ export function defineProvider(spec, deps) {
     // CLI 调用（该家必填）
     buildArgv: (prefix, args, opts) => s.buildArgv(prefix, args, opts || {}),
     parseJson: (raw) => s.parseJson(raw, d),
-    buildResult: (parsed, ctx) => s.buildResult(parsed, ctx || {}, d),
+    // ⚠ bridge-kit 的 coreExecute 按「老描述符契约」调用 buildResult 并读
+    // ok / response / mode / backend 这些字段；scaffold 的 buildResult 只写
+    // { status, text, sessionId } —— 不补齐的话 renderResult 会把成功结果
+    // 渲染成 "FAILED"（v.ok undefined）且正文为空（v.response undefined）。
+    // 这里做一层归一：把 scaffold 的 status==='ok' → ok:true、text → response。
+    buildResult: (parsed, outcome, mode, stderrText, stdoutText, backend) => {
+      const r = s.buildResult(parsed, outcome || {}, d) || {}
+      const out = (r && typeof r === 'object') ? r : {}
+      if (out.ok === undefined) out.ok = String(out.status || '') === 'ok'
+      if (out.response === undefined) out.response = typeof out.text === 'string' ? out.text : ''
+      if (out.mode === undefined) out.mode = mode || ''
+      if (out.backend === undefined) out.backend = (backend === undefined ? null : backend)
+      if (out.exitCode === undefined && outcome && outcome.exitCode !== undefined) out.exitCode = outcome.exitCode
+      if (out.stderr === undefined && stderrText) out.stderr = String(stderrText).slice(-2000)
+      return out
+    },
 
     // 后端概念（单后端 provider 给 null / 恒等函数）
     backends: s.backends || (() => null),

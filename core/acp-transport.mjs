@@ -446,6 +446,39 @@ export function createAcpTransport(spec, deps = {}) {
     })
   }
 
+  // ── 会话级方法（schema: agentclientprotocol.com/protocol/v1/session-setup.md）──
+  //
+  // 只做「把参数拼成协议形状」，不做业务判定（成功与否由 acp-run 判断）。
+
+  /** session/new → { sessionId }。cwd 必填；mcpServers 至少给 []（协议要求字段在）。 */
+  function sessionNew(params, opts) {
+    const p = params && typeof params === 'object' ? params : {}
+    return peer.request('session/new', {
+      cwd: String(p.cwd || ''),
+      mcpServers: Array.isArray(p.mcpServers) ? p.mcpServers : []
+    }, opts)
+  }
+
+  /** session/prompt → { stopReason }。blocks 是 ContentBlock[]（最少 [{type:'text',text}]）。 */
+  function sessionPrompt(sessionId, blocks, opts) {
+    return peer.request('session/prompt', { sessionId: String(sessionId), prompt: Array.isArray(blocks) ? blocks : [] }, opts)
+  }
+
+  /** session/load（需要 loadSession 能力）→ 会先收到一串 session/update 回放，再 resolve。 */
+  function sessionLoad(sessionId, params, opts) {
+    const p = params && typeof params === 'object' ? params : {}
+    return peer.request('session/load', {
+      sessionId: String(sessionId),
+      cwd: String(p.cwd || ''),
+      mcpServers: Array.isArray(p.mcpServers) ? p.mcpServers : []
+    }, opts)
+  }
+
+  /** session/cancel 是通知（无 id，不等响应）。 */
+  function sessionCancel(sessionId) {
+    peer.notify('session/cancel', { sessionId: String(sessionId) })
+  }
+
   /**
    * 优雅关闭：先断 JSON-RPC（pending 全部以 CLOSED reject），再 SIGTERM；
    * 宽限期内没退就 SIGKILL 并在结果里标注 forced:true（不假装成功）。
@@ -482,6 +515,10 @@ export function createAcpTransport(spec, deps = {}) {
     onNotification: peer.onNotification,
     close: peer.close,
     initialize,
+    sessionNew,
+    sessionPrompt,
+    sessionLoad,
+    sessionCancel,
     stop,
     child,
     spec,
