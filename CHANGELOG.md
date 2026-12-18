@@ -9,6 +9,33 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.5] - 2026-12-19
+
+### 诊断版（一次调用仍产生两条子会话）
+
+用户会话 `session-f9df8474`：`opencode_run` 建了子会话 `9bab9fee`（ACP，23 事件，
+事件序正确、turn/end=completed），`opencode_continue` 又建了 `deced030`（exec，14 事件）。
+映射表里只有 `deced030`，`9bab9fee` 从未被登记。
+
+本地用同样的 preset 路径 + 真实 opencode CLI 复现（run 走 ACP 带 cwd、continue 走 exec
+不带 cwd）**结果是正确的**：`records=1`，映射写入正常，continue 复用同一条。
+说明差异只在真实 DSH 进程内出现，靠读日志无法确定是哪一步短路。
+
+本版**只加诊断、不改行为**：`bindSessionId` 与 ACP 绑定点在映射文件里留痕
+
+```json
+{ "__acpBind": { "at": …, "hasSink": true/false, "sid": "ses_…" },
+  "__lastBind": { "at": …, "cliSessionId": "…", "hasMeta": true/false, "childId": "…" },
+  "__lastError": "…" }
+```
+
+测一次 run + continue 后读 `{DSH_HOME}/cli-bridge-subagent-sessions.json` 即可定位：
+`hasSink:false` → ACP 分支里 sink 已丢；`hasMeta:false` → sink._meta 被清空；
+`__lastBind` 缺失 → `bindSessionId` 根本没被调用。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip。
+
 ## [0.14.4] - 2026-12-19
 
 ### Fixed（seed 留了「开着的 turn」→ openWrite 自动插 interrupted closer；streamBound 作用域）
