@@ -579,7 +579,7 @@ export default function defineProvider(deps = {}) {
 
   descriptor.runToolLogic = async function (args, exec) {
     const a = args || {}
-    const normalized = a.background === undefined ? Object.assign({}, a, { background: true }) : a
+    const normalized = a.background === undefined ? Object.assign({}, a, { background: false }) : a
     return this.runner.coreExecute(normalized, exec)
   }
   descriptor.continueToolLogic = async function (args, exec) {

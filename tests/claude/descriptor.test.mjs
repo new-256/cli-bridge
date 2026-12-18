@@ -469,14 +469,17 @@ test('settings.diagnose：一行文本包含 bin/model 来源', () => {
   assert.match(text, /maxBudget=\$2/)
 })
 
-// ── 工具逻辑（background 默认 true；continue 的 session/latest 语义）──────────
-test('runToolLogic：background 缺省 true，显式 false 才前台', async () => {
+// ── 工具逻辑（background 默认 false；continue 的 session/latest 语义）─────────
+test('runToolLogic：background 缺省 false（同步），显式 true 才后台', async () => {
   const seen = []
   const fake = { runner: { coreExecute: (a) => { seen.push(a); return a } } }
   await provider.runToolLogic.call(fake, { prompt: 'p' })
-  await provider.runToolLogic.call(fake, { prompt: 'p', background: false })
-  assert.equal(seen[0].background, true)
-  assert.equal(seen[1].background, false)
+  await provider.runToolLogic.call(fake, { prompt: 'p', background: true })
+  // 0.14.6：preset 形态下 jobs.start({owner: exec.agent}) 报
+  // 「has no live agent」，默认 true 会让 *_run 直接 JOB_START_ERROR，
+  // 子会话只剩骨架（实测 session-b2b9171b）。默认改同步，显式 true 才走后台。
+  assert.equal(seen[0].background, false)
+  assert.equal(seen[1].background, true)
 })
 
 test('continueToolLogic：sessionId → sessionId；latest → continueLatest；background 缺省 false（同步拿结果）', async () => {

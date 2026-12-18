@@ -539,7 +539,7 @@ export default function defineProvider(deps = {}) {
   descriptor.runToolLogic = async function (args, exec) {
     const a = args || {}
     // 旧 agy preset/dynamic 语义：background 默认 true（仅显式 false 才前台阻塞）。
-    const normalized = a.background === undefined ? Object.assign({}, a, { background: true }) : a
+    const normalized = a.background === undefined ? Object.assign({}, a, { background: false }) : a
     const block = await quotaGate5h(normalized, exec)
     if (block) return block
     return this.runner.coreExecute(normalized, exec)

@@ -124,7 +124,7 @@ test('agy_run foreground（background:false）→ SUCCESS + conversationId/sessi
   }
 })
 
-test('agy_run 默认 background=true：返回 jobId，jobs 捕获 run 可完成收口', async () => {
+test('agy_run 显式 background=true：返回 jobId，jobs 捕获 run 可完成收口', async () => {
   const prev = { bin: process.env.AGY_BIN, quota: process.env.CLI_BRIDGE_AGY_QUOTA }
   process.env.AGY_BIN = FIX('fake-agy.mjs')
   process.env.CLI_BRIDGE_AGY_QUOTA = FIX('fake-quota-ok.mjs')
@@ -132,7 +132,9 @@ test('agy_run 默认 background=true：返回 jobId，jobs 捕获 run 可完成�
   try {
     apply(m.ctx)
     const run = m.registered.find((t) => t.name === 'agy_run')
-    const res = await run.execute({ prompt: 'bg task' }, { agent: 'a1', signal: undefined })
+    // 0.14.6：*_run 默认改成同步（preset 形态下后台 job 起不来），
+    // 这里显式传 background:true 验证后台通路本身仍可用。
+    const res = await run.execute({ prompt: 'bg task', background: true }, { agent: 'a1', signal: undefined })
     assert.equal(res.ok, true)
     assert.equal(res.background, true)
     assert.equal(res.jobId, '7')

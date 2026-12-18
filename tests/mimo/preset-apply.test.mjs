@@ -139,14 +139,15 @@ test('mimo_run 前台（background=false）走 fake-mimo fixture → SUCCESS + s
   } finally { try { rmSync(home, { recursive: true, force: true }) } catch (e) {} }
 })
 
-test('mimo_run 默认 background=true：返回 jobId，jobs 捕获 run 可完成收口', async () => {
+test('mimo_run 显式 background=true：返回 jobId，jobs 捕获 run 可完成收口', async () => {
   const home = mkdtempSync(join(tmpdir(), 'cli-bridge-mimo-t-'))
   try {
     await withEnv({ MIMO_BIN: FIX('fake-mimo.mjs'), CLI_BRIDGE_SETTINGS_FILE: join(home, 'nope.json'), DSH_HOME: home }, async () => {
       const m = mkCtx()
       apply(m.ctx)
       const run = m.registered.find((t) => t.name === 'mimo_run')
-      const res = await run.execute({ prompt: 'bg task' }, EXEC)
+      // 0.14.6：*_run 默认改成同步；这里显式传 background:true 验证后台通路仍可用。
+      const res = await run.execute({ prompt: 'bg task', background: true }, EXEC)
       assert.equal(res.ok, true)
       assert.equal(res.background, true)
       assert.equal(res.jobId, '7')

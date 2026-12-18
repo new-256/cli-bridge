@@ -164,7 +164,6 @@ function makeSink(data, opts) {
     /** 拿到 CLI sessionId 后调用：把子会话登记到多轮映射，后续 *_continue 能接上。 */
     bindSessionId(providerId, cliSessionId) {
       try {
-        try { const dd = readSubagentMap(); dd['__lastBind'] = { at: Date.now(), cliSessionId: String(cliSessionId || ''), hasMeta: !!sink._meta, childId: (sink._meta && sink._meta.childId) || '' }; writeSubagentMap(dd) } catch (e0) {}
         if (!cliSessionId || !sink._meta || !sink._meta.childId) return
         const p0 = String(providerId || 'cli')
         const key = p0 + '::' + String(cliSessionId)
@@ -172,7 +171,7 @@ function makeSink(data, opts) {
         m[key] = { childId: sink._meta.childId, turns: Number(sink._meta.turn || 1), hasDescriptor: true, label: sink._meta.label || '' }
         writeSubagentMap(m)
         sink._meta.key = key
-      } catch (e) { try { const d = readSubagentMap(); d['__lastError'] = String(e && e.message || e); writeSubagentMap(d) } catch (e2) { /* ignore */ } }
+      } catch (e) { /* ignore */ }
     },
     /** 已有子会话：写本 turn 的开头。 */
     begin() {

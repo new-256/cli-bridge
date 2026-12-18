@@ -9,6 +9,38 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.6] - 2026-12-19
+
+### Fixed（`*_run` 默认后台 → JOB_START_ERROR → 子会话只剩骨架、没有过程消息）
+
+用户会话 `session-b2b9171b-b482-4d67-aede-749691a97db3`：
+
+```
+seq=29 opencode_run {…}
+seq=30 opencode FAILED [status=JOB_START_ERROR mode=auto]
+        failed to start background job: session "[object Object]" has no live agent
+seq=34 opencode_run {…}          ← 重试
+seq=35 subagent/catalog → c0177ebb（只有 6 条骨架：descriptor/end-seed/permission/sandbox/approval）
+```
+
+**根因**：`*_run` 的 `background` 默认值是 `true`。走 `jobs.start({ owner: exec.agent })`
+时，preset 形态下这个 owner 不是「活着的 agent」→ 后台 job 起不来 →
+`JOB_START_ERROR`，进程根本没跑，子会话自然只剩 seed 骨架；而 `background` 结果
+本来也不写子会话（`if (res.background) return`），所以既无记录也无过程消息。
+
+0.14.3 已把 `*_continue` 的默认改成 `false`，这次把 **`*_run` 也改成 `false`**
+（agy / claude / codex / mimo / opencode 五家）。要后台跑就显式传
+`background: true`——那时调用方确实提供了 live agent 才成立。
+
+### 清理
+移除 0.14.5 临时加的诊断字段 `__acpBind` / `__lastBind` / `__lastError`
+（它们已帮助确认：`opencode::ses_d75522d6…` 那条是正常的多轮记录，
+`turns=2`；失败的是后台 job 起来的另一路）。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip（3 条断言由「缺省 true」改为
+「缺省 false，显式 true 才后台」）。
+
 ## [0.14.5] - 2026-12-19
 
 ### 诊断版（一次调用仍产生两条子会话）

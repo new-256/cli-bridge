@@ -500,7 +500,7 @@ export default function defineProvider(deps = {}) {
   // 旧 mimo preset 语义：background 默认 true（仅显式 false 才前台阻塞）。
   descriptor.runToolLogic = async function (args, exec) {
     const a = args || {}
-    const normalized = a.background === undefined ? Object.assign({}, a, { background: true }) : a
+    const normalized = a.background === undefined ? Object.assign({}, a, { background: false }) : a
     return this.runner.coreExecute(normalized, exec)
   }
   descriptor.continueToolLogic = async function (args, exec) {

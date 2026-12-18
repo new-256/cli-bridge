@@ -675,8 +675,7 @@ function createRunner(o) {
             if (r.usage && typeof r.usage.totalTokens === 'number') acpRes.totalTokens = r.usage.totalTokens
             if (!r.ok) acpRes.stderr = 'ACP stopReason=' + String(r.stopReason || '?')
             // 流式路径已写完这个 turn：先登记映射（多轮靠它接上），再 close。
-            try { const dm = await import('./subagent-session.mjs'); const mp = dm.readSubagentMap(); mp['__acpBind'] = { at: Date.now(), hasSink: !!streamSink, sid: String(r.sessionId || '') }; dm.writeSubagentMap(mp) } catch (e) {}
-            try { if (streamSink && r.sessionId) { streamSink.bindSessionId(provider.id, r.sessionId); streamBound = true } } catch (e) { /* ignore */ }
+                        try { if (streamSink && r.sessionId) { streamSink.bindSessionId(provider.id, r.sessionId); streamBound = true } } catch (e) { /* ignore */ }
             await finishStream(!!r.ok)
             await recordCliSubagent(acpRes, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!r.ok && streamBound } })
             engine.end(acpRes, cwd); return acpRes
@@ -1219,7 +1218,7 @@ function defineProvider (deps = {}) {
   // 旧 mimo preset 语义：background 默认 true（仅显式 false 才前台阻塞）。
   descriptor.runToolLogic = async function (args, exec) {
     const a = args || {}
-    const normalized = a.background === undefined ? Object.assign({}, a, { background: true }) : a
+    const normalized = a.background === undefined ? Object.assign({}, a, { background: false }) : a
     return this.runner.coreExecute(normalized, exec)
   }
   descriptor.continueToolLogic = async function (args, exec) {
