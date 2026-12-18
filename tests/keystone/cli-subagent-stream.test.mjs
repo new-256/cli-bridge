@@ -185,3 +185,24 @@ test('不同 childId 互不阻塞', async () => {
   assert.equal(got, true, 'another child is not blocked')
   r1(); rel2()
 })
+
+test('新子会话 seed 不再带 turn/start（避免 openWrite 的 interrupted closer 插进半截 turn）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../../core/subagent-stream.mjs', import.meta.url), 'utf8')
+  const i = s.indexOf('const seed = [')
+  const j = s.indexOf(']', i)
+  const block = s.slice(i, j)
+  assert.equal(block.includes('turn/start'), false, 'seed must not start an open turn')
+  assert.equal(block.includes('subagent/descriptor'), true, 'seed still carries the descriptor')
+  assert.match(s, /sink\.begin\(\)/, 'turn head is written by sink.begin() after open')
+  assert.match(s, /const sink = makeSink\(writeData, \{ turn: 1, prompt \}\)/, 'begin gets the prompt')
+})
+
+test('streamBound 声明在 createRunner 作用域（不在 coreExecute 里，否则 record 引用会 ReferenceError）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../../core/bridge-kit.mjs', import.meta.url), 'utf8')
+  assert.match(s, /\n  let built_env = null\n  let streamBound = false/, 'outer declaration next to built_env')
+  assert.match(s, /\n    let streamSink = null\n    streamBound = false\n/, 'coreExecute resets it per call')
+  assert.match(s, /streamTurn: \{ completed: !!r\.ok && streamBound \}/, 'ACP completed only when streamBound')
+  assert.match(s, /streamTurn: \{ completed: !!\(res && res\.ok\) && streamBound \}/, 'exec completed only when streamBound')
+})

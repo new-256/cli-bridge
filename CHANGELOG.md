@@ -9,6 +9,45 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.4] - 2026-12-19
+
+### Fixed（seed 留了「开着的 turn」→ openWrite 自动插 interrupted closer；streamBound 作用域）
+
+用户测试会话 `session-93ca96a6-5acb-4e36-881f-8829c1d9a83e`：子会话点开显示「已停止 ——
+DSH 进程在本轮完成前退出」，且子会话事件序是
+`0..8 → 9 step/end turn=1 → 10 turn/end turn=1(reason:interrupted) → 11..25 …`。
+
+**根因**：新建子会话的 seed 以 `user/message` 结尾（turn 是开着的）。
+随后的 `sessionData.open(childId,{mode:'write'})` 调 `interruptedTurnClosers()`，
+判定「最后还有 open turn」→ 立刻补写 `step/end` + `turn/end{kind:'interrupted'}`（seq 9-10）。
+于是 turn 被提前关掉，之后所有流式事件（tool/call、assistant、最后 step/end + turn/end）
+全落在关闭的 turn 之后 → 乱序 + UI 显示「已停止」。
+
+`openTurnClosers()` 的判定很简单：扫 `turn/start` / `turn/end`，`openTurn !== null` 才补。
+**修法**：seed 只放 `subagent/descriptor`（没有 turn/start → closer 为空）；
+turn 头（`turn/start` → `step/start` → `user/message`）改由 `sink.begin()` 在 open 之后写
+（它本来就负责这件事）。
+
+### 另一个作用域 bug
+
+`streamBound` 用 `let` 声明在 `coreExecute` 里，但 `if (streamBound) return` 写在
+`recordCliSubagent`（`createRunner` 作用域、更外层）→ 引用时 ReferenceError，被
+`try/catch` 吞掉 → **recordCliSubagent 实际一直没干活**（0.14.1 起）。
+已把 `let streamBound = false` 提到 `built_env` 同层，`coreExecute` 每次开头重置；
+`streamTurn.completed` 也改成 `&& streamBound`（只在实际流式成功时才让 record 跳过）。
+
+### 端到端复验
+
+```
+run1: SUCCESS | records=1 | catalog=1
+types: 0:subagent/descriptor 1:turn/start 2:step/start 3:user/message 4:assistant/message 5:step/end 6:turn/end
+turn/end reason: completed
+run2: SUCCESS | records=1 | events 13 | turns [1,2] | seq contiguous | map turns 2
+```
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip（新增 seed / streamBound 源码闸门 2 条）。
+
 ## [0.14.3] - 2026-12-19
 
 ### Fixed（`*_continue` 默认扔后台直接失败；并发写子会话导致 seq 交叉）

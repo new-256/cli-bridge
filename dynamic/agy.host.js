@@ -419,6 +419,7 @@ function createRunner(o) {
   }
 
   let built_env = null
+  let streamBound = false
   // ── 0.12.0：一次成功的 CLI 调用 → 「子智能体」分栏里的可点开本地子会话 ──────
   // 记录逻辑在 core/subagent-session.mjs（动态 import：动态沙箱里拿不到就跳过）。
   // 任何失败都吞掉 —— 记录子会话绝不能影响 *_run 的结果。
@@ -512,7 +513,7 @@ function createRunner(o) {
     // 子会话 log 在执行过程中就逐条 append（界面订阅即可实时看到）。
     // 记录失败被吞掉，绝不影响调用结果。
     let streamSink = null
-    let streamBound = false
+    streamBound = false
     async function startStream() {
       try {
         let mod = null
@@ -674,7 +675,7 @@ function createRunner(o) {
             // 流式路径已写完这个 turn：先登记映射（多轮靠它接上），再 close。
             try { if (streamSink && r.sessionId) { streamSink.bindSessionId(provider.id, r.sessionId); streamBound = true } } catch (e) { /* ignore */ }
             await finishStream(!!r.ok)
-            await recordCliSubagent(acpRes, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!r.ok } })
+            await recordCliSubagent(acpRes, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!r.ok && streamBound } })
             engine.end(acpRes, cwd); return acpRes
           } catch (e) {
             await finishStream(false)
@@ -705,7 +706,7 @@ function createRunner(o) {
       }
       try { if (streamSink && res && res.sessionId) { streamSink.bindSessionId(provider.id, res.sessionId); streamBound = true } } catch (e) { /* ignore */ }
       await finishStream(!!(res && res.ok))
-      await recordCliSubagent(res, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!(res && res.ok) } })
+      await recordCliSubagent(res, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!(res && res.ok) && streamBound } })
       engine.end(res, cwd); return res
     } catch (e) {
       const res = mk({ status: 'SPAWN_ERROR', mode: built.mode, backend, stderr: String(e && e.message || e) })

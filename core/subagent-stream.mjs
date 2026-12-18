@@ -93,12 +93,14 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     const label = String(info0.label || cliSubagentLabel(providerId, prompt))
     const header = { version: CLI_SESSION_FORMAT_VERSION, id: childId, createdAt: now, isSeeded: false, origin: 'subagent', parentSession: session.id }
     if (info0.cwd) header.cwd = info0.cwd
+    // 0.14.4：seed 不能带「开着的 turn」。sessionData.open(mode:'write') 会对
+    // 「最后事件还在 turn 里」的日志调用 interruptedTurnClosers()，自动补
+    // step/end + turn/end{kind:'interrupted'}（实测 a3095fd5 / bc974a3f 的 seq 9-10）。
+    // 那些 closer 会把 turn 边界提前关掉，之后流式写的事件全落在它后面、乱序。
+    // 所以 seed 只放 subagent/descriptor（openTurnClosers 见不到 turn/start → 无 closer）；
+    // turn 的头部（turn/start、step/start、user/message）由 sink.begin() 在 open 之后写。
     const seed = [
-      { type: 'turn/start', data: { turn: 1 } },
-      { type: 'step/start', data: { turn: 1, step: 1 } },
-      { type: 'subagent/descriptor', data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label } },
-      { type: 'system/message', data: { turn: 1, step: 1, message: { id: randomUUID(), role: 'system', content: [], source: { kind: 'system-prompt' } } }, surfaceOp: 'append' },
-      { type: 'user/message', data: { id: randomUUID(), role: 'user', content: [{ type: 'text', text: prompt }], source: { kind: 'user' } }, surfaceOp: 'append' }
+      { type: 'subagent/descriptor', data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label } }
     ]
     seed.forEach((e, i) => { e.seq = i; e.time = now })
     const data = await sessionData.create(header, { seed })
@@ -111,9 +113,10 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     const release = await acquireChildLock(childId)
     let writeData
     try { writeData = await sessionData.open(childId, { mode: 'write' }) } catch (e) { release(); throw e }
-    const sink = makeSink(writeData, { turn: 1, prompt: null, resumeSeed: true })
+    const sink = makeSink(writeData, { turn: 1, prompt })
     sink._release = release
     sink._meta = { key, childId, turn: 1, label }
+    sink.begin()
     return sink
   } catch (e) { return null }
 }
