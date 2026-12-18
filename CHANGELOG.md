@@ -9,6 +9,23 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.2] - 2026-12-19
+
+### Fixed（0.14.1 之后自查补的两处）
+
+1. **exec 主路径的 `finishStream` 丢了**：0.14.1 把 `await recordCliSubagent(...)` 那行改写成
+   「带 streamTurn 的版本」时，把上一版插在它前面的 `await finishStream(!!(res && res.ok))`
+   挤掉了 → 走 exec 的 `*_continue` 时 sink 一直不 close，turn 2 只有前三条
+   （turn/start、step/start、user/message）没有 step/end、turn/end。
+   现已补回（在 bind 之后、recordCliSubagent 之前）。
+2. **`startLiveParser` 的 250ms tick 赶不上 close**：`runSync` 在 `handle.done` 一 resolve 就
+   …yield 给 `finishStream`→`sink.close()`，而最后一次 tick 还没跑 → 最后一个 stdout chunk
+   没进 `sink.exec` → turn 2 少 assistant/message。
+   现在 `disposeLive()` 先 `tick()` 一次把剩余 stdout 吃掉，再 flush。
+
+### 测试
+820 tests / 798 pass / 0 fail / 22 skip。
+
 ## [0.14.1] - 2026-12-19
 
 ### Fixed（一次调用建了两条子会话：一条有内容、一条是空壳）

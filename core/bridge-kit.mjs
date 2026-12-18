@@ -443,7 +443,7 @@ export function createRunner(o) {
       } catch (e) {}
     }
     const disposeInterval = ctx.interval(tick, 250)
-    return function disposeLive() { try { stream.flush() } catch (e) {} disposeInterval() }
+    return function disposeLive() { try { tick() } catch (e) {} try { stream.flush() } catch (e) {} disposeInterval() }
   }
 
   async function runSync(argv, cwd, timeoutSec, callerSignal, extraEnv, sink) {
@@ -688,6 +688,7 @@ export function createRunner(o) {
         try { res.transportFallback = acpFallback } catch (e) { /* 冻结结果对象 */ }
       }
       try { if (streamSink && res && res.sessionId) { streamSink.bindSessionId(provider.id, res.sessionId); streamBound = true } } catch (e) { /* ignore */ }
+      await finishStream(!!(res && res.ok))
       await recordCliSubagent(res, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!(res && res.ok) } })
       engine.end(res, cwd); return res
     } catch (e) {
