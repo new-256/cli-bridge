@@ -210,6 +210,9 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
   const canCreate = typeof sessionData.create === 'function' && !!agentsSvc && typeof agentsSvc.createFromData === 'function'
   if (!canAppend && !canCreate) return null
 
+  // 流式路径（core/subagent-stream.mjs）已在执行过程中把 turn 写完 → 这里只更新映射计数，不重复追加。
+  const streamTurn = info && info.streamTurn ? info.streamTurn : null
+
   const providerId = String((info && info.providerId) || 'cli')
   const prompt = String((args && args.prompt) || '')
   const response = String(res.response || '')
@@ -222,6 +225,9 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
     const map0 = readSubagentMap()
     const rec = map0[key]
     if (rec && rec.childId && canAppend) {
+      // 流式路径已经写完这个 turn（sink.close() 已把 turns 写成最终值）→ 直接返回，
+      // **不再 +1**，否则会和 sink 的计数叠成 3/4。
+      if (streamTurn && streamTurn.completed) return rec.childId
       try {
         const data = await sessionData.open(rec.childId, { mode: 'write' })
         const turn = Number(rec.turns || 1) + 1
@@ -246,6 +252,8 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
   }
 
   // ── 第一次在这个 CLI 会话上调用 → 新建子会话 ───────────────────────────
+  // 流式路径若已建好并写完，这里不该再建。
+  if (streamTurn && streamTurn.completed) return null
   const id = randomUUID()
   const header = {
     version: CLI_SESSION_FORMAT_VERSION,

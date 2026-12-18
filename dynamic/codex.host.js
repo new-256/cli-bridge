@@ -439,12 +439,12 @@ function createRunner(o) {
     return spec
   }
 
-  function startLiveParser(handle, cwd) {
+  function startLiveParser(handle, cwd, sink) {
     let cursor = 0
     const stream = createLineStream((ln) => {
       const t = ln.trim()
       if (!t.startsWith('{')) return
-      try { engine.foldEvent(JSON.parse(t), cwd) } catch (e) {}
+      try { const ev = JSON.parse(t); engine.foldEvent(ev, cwd); if (sink) sink.exec(ev) } catch (e) {}
     })
     const tick = function () {
       try {
@@ -459,7 +459,7 @@ function createRunner(o) {
     return function disposeLive() { try { stream.flush() } catch (e) {} disposeInterval() }
   }
 
-  async function runSync(argv, cwd, timeoutSec, callerSignal, extraEnv) {
+  async function runSync(argv, cwd, timeoutSec, callerSignal, extraEnv, sink) {
     const spec = spawnSpec(argv, cwd, callerSignal)
     if (extraEnv && typeof extraEnv === 'object') spec.env = Object.assign({}, spec.env, extraEnv)
     const handle = subprocess.spawn(spec)
@@ -475,7 +475,7 @@ function createRunner(o) {
       } catch (e) {}
       try { handle.terminate() } catch (e) {}
     }, (timeoutSec + 60) * 1000)
-    const disposeLive = startLiveParser(handle, cwd)
+    const disposeLive = startLiveParser(handle, cwd, sink)
     try {
       const outcome = await handle.done
       const s = readStreams(handle)
@@ -504,6 +504,24 @@ function createRunner(o) {
   async function coreExecute(rawArgs, exec) {
     const args = rawArgs || {}
     built_env = null
+    // ── 0.14.0：流式写入子会话（官方级实时回传）─────────────────────────────
+    // 一次 *_run：ACP 的 onUpdate 与 exec 的 NDJSON 行都喂同一个 sink，
+    // 子会话 log 在执行过程中就逐条 append（界面订阅即可实时看到）。
+    // 记录失败被吞掉，绝不影响调用结果。
+    let streamSink = null
+    async function startStream() {
+      try {
+        let mod = null
+        try { mod = await import('./subagent-stream.mjs') } catch (e) { mod = null }
+        if (!mod || typeof mod.startCliStreamTurn !== 'function') return null
+        streamSink = await mod.startCliStreamTurn(ctx, exec, args, { providerId: provider.id, cwd: cwd, cliSessionId: args.sessionId || null })
+        return streamSink
+      } catch (e) { return null }
+    }
+    async function finishStream(ok, reason) {
+      try { if (streamSink) { if (ok) await streamSink.close(reason) ; else await streamSink.abort() } } catch (e) {}
+      streamSink = null
+    }
     const mk = (over) => Object.assign({ ok: false, status: 'BAD_ARGS', response: '', sessionId: null, durationSeconds: null, numTurns: null, totalTokens: null, exitCode: null, mode: provider.defaultMode || 'auto', backend: null, stderr: '' }, over)
     if (!args.prompt || !String(args.prompt).trim()) return mk({ stderr: 'prompt is required' })
 
@@ -544,6 +562,7 @@ function createRunner(o) {
       engine.begin(cwd)
       try {
         const res = await provider.execute({ args, exec, backend, cwd, built, engine, ctx, o, runSync })
+        await finishStream(!!(res && res.ok))
         await recordCliSubagent(res, cwd, args, exec)
         engine.end(res, cwd); return res
       } catch (e) {
@@ -619,6 +638,8 @@ function createRunner(o) {
               acpSpec.spawnOpts = { env: Object.assign({}, (typeof process !== 'undefined' && process.env) || {}, built.env) }
             }
             try { engine.setAcpFold(acpMod.foldAcpUpdate) } catch (e) { /* 老引擎没有这个钩子：只是没有实时步骤 */ }
+            // 流式 sink：ACP 的 session/update 逐条写进子会话
+            await startStream()
             const t0 = Date.now()
             const r = await acpMod.runAcpTurn({
               spec: acpSpec,
@@ -626,7 +647,10 @@ function createRunner(o) {
               cwd: cwd,
               promptText: String(args.prompt || ''),
               timeoutMs: (built.timeoutSec || 600) * 1000,
-              onUpdate: function (u) { try { engine.foldAcpUpdate(u, cwd) } catch (e) {} },
+              onUpdate: function (u) {
+                try { engine.foldAcpUpdate(u, cwd) } catch (e) {}
+                try { if (streamSink) streamSink.acp(u) } catch (e) { /* ignore */ }
+              },
               signal: exec ? exec.signal : undefined
             })
             const acpRes = mk({
@@ -643,9 +667,13 @@ function createRunner(o) {
             })
             if (r.usage && typeof r.usage.totalTokens === 'number') acpRes.totalTokens = r.usage.totalTokens
             if (!r.ok) acpRes.stderr = 'ACP stopReason=' + String(r.stopReason || '?')
-            await recordCliSubagent(acpRes, cwd, args, exec)
+            // 流式路径已写完这个 turn：先登记映射（多轮靠它接上），再 close。
+            try { if (streamSink && r.sessionId) streamSink.bindSessionId(provider.id, r.sessionId) } catch (e) { /* ignore */ }
+            await finishStream(!!r.ok)
+            await recordCliSubagent(acpRes, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!r.ok } })
             engine.end(acpRes, cwd); return acpRes
           } catch (e) {
+            await finishStream(false)
             acpFallback = { from: 'acp', to: 'exec', reason: String(e && e.message || e) }
           }
         }
@@ -653,7 +681,8 @@ function createRunner(o) {
       let attempt = 0, cliRetried = false, res
       while (true) {
         attempt += 1
-        const r = await runSync(built.argv, cwd, built.timeoutSec, exec ? exec.signal : undefined, built.env)
+        if (!streamSink) await startStream()
+        const r = await runSync(built.argv, cwd, built.timeoutSec, exec ? exec.signal : undefined, built.env, streamSink)
         if (r.timedOut) { res = mk({ status: 'HUNG_TIMEOUT', mode: built.mode, backend, exitCode: r.outcome ? r.outcome.exitCode : null, stderr: provider.id + ' did not finish within ' + built.timeoutSec + 's (DSH hard timeout). Last activity: ' + r.lastEventSummary + '. NOTE: raise timeoutSec for long builds; this was a hang guard.' }); break }
         res = provider.buildResult(provider.parseJson(r.stdoutText), r.outcome, built.mode, r.stderrText, r.stdoutText, backend)
         if (res.ok) break
@@ -670,7 +699,8 @@ function createRunner(o) {
       if (acpFallback && res && typeof res === 'object') {
         try { res.transportFallback = acpFallback } catch (e) { /* 冻结结果对象 */ }
       }
-      await recordCliSubagent(res, cwd, args, exec)
+      try { if (streamSink && res && res.sessionId) streamSink.bindSessionId(provider.id, res.sessionId) } catch (e) { /* ignore */ }
+      await recordCliSubagent(res, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!(res && res.ok) } })
       engine.end(res, cwd); return res
     } catch (e) {
       const res = mk({ status: 'SPAWN_ERROR', mode: built.mode, backend, stderr: String(e && e.message || e) })

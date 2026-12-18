@@ -1,0 +1,157 @@
+// tests/keystone/cli-subagent-stream.test.mjs — 子会话「流式写入」闸门（0.14.0）。
+//
+// 用户要求：CLI 子 agent 回传要和 DSH 官方子代理一样**实时**（边跑边出，不是跑完才写）。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startCliStreamTurn } from '../../core/subagent-stream.mjs'
+import { readSubagentMap } from '../../core/subagent-session.mjs'
+
+function mkHost() {
+  const records = []
+  const catalogs = []
+  const sessionData = {
+    async create(header, opts) {
+      const rec = { header, seq: 0, events: [], closed: false, flushed: false }
+      for (const e of opts.seed || []) { rec.events.push(e); rec.seq = e.seq + 1 }
+      records.push(rec)
+      return mkData(rec)
+    },
+    async open(id) {
+      const rec = records.find((r) => r.header.id === id)
+      if (!rec) throw new Error('unknown session ' + id)
+      return mkData(rec)
+    }
+  }
+  function mkData(rec) {
+    return {
+      get seq() { return rec.seq },
+      append(evs) { for (const e of evs) { rec.events.push(e); rec.seq = e.seq + 1 } },
+      async flush() { rec.flushed = true },
+      async close() { rec.closed = true },
+      readEvents: async () => rec.events,
+      eventAt: (i) => rec.events[i]
+    }
+  }
+  const agents = { async createFromData() { return { dispose: async () => {} } } }
+  const ctx = {
+    get(k) {
+      if (k === 'sessionData') return sessionData
+      if (k === 'agents') return agents
+      return undefined
+    }
+  }
+  const session = { id: 'parent-1', append: (type, data) => catalogs.push({ type, data }) }
+  const exec = { agent: { id: 'parent-1', session } }
+  return { ctx, exec, records, catalogs }
+}
+
+test('流式：ACP 的每条 session/update 都即时落到子会话 log（不是跑完才写）', async () => {
+  const home = join(tmpdir(), 'clb-stream-' + process.pid + '-' + Date.now())
+  mkdirSync(home, { recursive: true })
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const { ctx, exec, records, catalogs } = mkHost()
+    const sink = await startCliStreamTurn(ctx, exec, { prompt: 'do it' }, { providerId: 'opencode', cwd: 'C:/w' })
+    assert.ok(sink, 'sink created')
+    assert.equal(records.length, 1, 'child session created')
+    const rec = records[0]
+    assert.equal(rec.header.origin, 'subagent')
+    assert.equal(rec.header.parentSession, 'parent-1')
+    // seed 已含 descriptor + turn/step 头 + user 消息
+    assert.equal(rec.events.some((e) => e.type === 'subagent/descriptor'), true)
+    assert.equal(catalogs.length, 1, 'parent catalog appended')
+    assert.equal(catalogs[0].type, 'subagent/catalog')
+
+    const afterSeed = rec.events.length
+    // 模拟 ACP 流：tool_call → tool_call_update → 文本 chunk
+    sink.acp({ sessionUpdate: 'tool_call', toolCallId: 'c1', name: 'read', rawInput: { path: 'a.txt' } })
+    assert.equal(rec.events.length, afterSeed + 1, 'tool_call written immediately')
+    assert.equal(rec.events[rec.events.length - 1].type, 'tool/call')
+
+    sink.acp({ sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed' })
+    assert.equal(rec.events[rec.events.length - 1].type, 'tool/result', 'tool result written immediately')
+
+    sink.acp({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hello from the CLI' } })
+    // 200 字符阈值/800ms 节流：小片段可能留在 buffer，close 时落盘
+    await sink.acp({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '!'.repeat(220) } })
+    const hasText = rec.events.some((e) => e.type === 'assistant/message')
+    assert.equal(hasText, true, 'assistant text flushed by size threshold')
+
+    await sink.close()
+    const types = rec.events.map((e) => e.type)
+    assert.equal(types[types.length - 1], 'turn/end', 'turn closed')
+    assert.equal(types[types.length - 2], 'step/end', 'step closed')
+    assert.equal(rec.closed, true, 'write handle closed')
+    assert.equal(rec.flushed, true, 'flushed')
+    // seq 连续
+    rec.events.forEach((e, i) => assert.equal(e.seq, i, 'seq contiguous at ' + i))
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+  }
+})
+
+test('流式：exec NDJSON（tool_use / text / step_finish）写进子会话', async () => {
+  const home = join(tmpdir(), 'clb-stream2-' + process.pid + '-' + Date.now())
+  mkdirSync(home, { recursive: true })
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const { ctx, exec, records } = mkHost()
+    const sink = await startCliStreamTurn(ctx, exec, { prompt: 'p' }, { providerId: 'opencode' })
+    const rec = records[0]
+    const base = rec.events.length
+    sink.exec({ type: 'tool_use', part: { id: 't1', tool: 'bash', state: { status: 'completed', input: { command: 'ls' } } } })
+    assert.equal(rec.events[base].type, 'tool/call')
+    assert.equal(rec.events[base + 1].type, 'tool/result')
+    sink.exec({ type: 'text', part: { text: 'x'.repeat(250) } })
+    assert.equal(rec.events[base + 2].type, 'assistant/message')
+    await sink.close()
+    assert.equal(rec.events[rec.events.length - 1].type, 'turn/end')
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+  }
+})
+
+test('流式：同一 CLI sessionId 的第二次调用复用子会话（不新建）', async () => {
+  const home = join(tmpdir(), 'clb-stream3-' + process.pid + '-' + Date.now())
+  mkdirSync(home, { recursive: true })
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const { ctx, exec, records } = mkHost()
+    const s1 = await startCliStreamTurn(ctx, exec, { prompt: 'first' }, { providerId: 'opencode', cliSessionId: 'ses-1' })
+    assert.ok(s1)
+    assert.equal(records.length, 1)
+    const id = records[0].header.id
+    await s1.close()
+
+    const s2 = await startCliStreamTurn(ctx, exec, { prompt: 'second' }, { providerId: 'opencode', cliSessionId: 'ses-1' })
+    assert.ok(s2)
+    assert.equal(records.length, 1, 'no new child session')
+    assert.equal(s2.childId, id, 'same child')
+    assert.equal(s2.turn, 2, 'turn number advanced')
+    await s2.close()
+    const turns = records[0].events.filter((e) => e.type === 'turn/start').map((e) => e.data.turn)
+    assert.deepEqual(turns, [1, 2], 'two turns in one child session')
+    assert.equal(readSubagentMap()['opencode::ses-1'].turns, 2)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+  }
+})
+
+test('bridge-kit 把流式接进了 ACP 与 exec 两条路径（源码闸门）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../../core/bridge-kit.mjs', import.meta.url), 'utf8')
+  assert.match(s, /import\('\.\/subagent-stream\.mjs'\)/, 'dynamic import of stream module')
+  assert.match(s, /streamSink\.acp\(u\)/, 'ACP onUpdate feeds the sink')
+  assert.match(s, /if \(sink\) sink\.exec\(ev\)/, 'exec NDJSON feeds the sink')
+  assert.match(s, /startLiveParser\(handle, cwd, sink\)/, 'live parser receives the sink')
+  assert.match(s, /await finishStream\(!!r\.ok\)/, 'ACP closes the stream')
+  assert.match(s, /await finishStream\(!!\(res && res\.ok\)\)/, 'exec closes the stream')
+  assert.match(s, /streamSink\.bindSessionId\(/, 'bindSessionId maps the CLI session')
+  assert.match(s, /streamTurn: \{ completed:/, 'recordCliSubagent told the turn is already written')
+})

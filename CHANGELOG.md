@@ -9,6 +9,53 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.0] - 2026-12-18
+
+### Added（子会话流式回传：CLI 调用与官方子代理一样的实时体验）
+
+用户要求：「我想要他能有跟 dsh 官方 agent 一样的实时回传，还有 acp 能不能也做到」。
+
+**之前**：一次 CLI 调用要等**跑完**才把整段问答写成一条子会话记录 —— 点开只能看到最终结果，
+过程中子会话是空的。
+
+**现在**：执行过程中**逐条** append 进子会话的 event log，界面订阅该 log 就能边跑边出
+（与官方本地子代理的做法一致）：
+
+| 时机 | 写入 |
+| --- | --- |
+| 调用开始 | `turn/start` → `step/start` → `user/message`（提示词） |
+| ACP：`tool_call` | `tool/call`（工具名 + 入参） |
+| ACP：`tool_call_update` completed/failed | `tool/result` |
+| ACP：`agent_message_chunk` | `assistant/message`（文本，节流写入） |
+| exec：`tool_use` | `tool/call` +（已完成时）`tool/result` |
+| exec：`text` | `assistant/message`（节流写入） |
+| 调用结束 | `step/end` → `turn/end` |
+
+**ACP 也能做到**：ACP 的 `session/update` 是标准流式通知（`agent_message_chunk` /
+`tool_call` / `tool_call_update`），本就把内容喂给了家级灯；现在同一处再喂一个
+「子会话 sink」，于是 ACP 调用同样是实时回传。
+
+**文本节流**：chunk 先累积，满 200 字符或距上次写入满 800ms 才落一条
+`assistant/message` —— 既边跑边出字，又不会碎成几十条消息。
+
+### 实现落点
+
+| 文件 | 内容 |
+| --- | --- |
+| `core/subagent-stream.mjs`（新） | `startCliStreamTurn()` 建/接子会话并返回 sink；`sink.acp()` / `sink.exec()` 翻译成 session 事件；`sink.bindSessionId()` 拿到 CLI sessionId 后登记多轮映射；`sink.close()/abort()` |
+| `core/bridge-kit.mjs` | ACP 的 `onUpdate` 喂 `sink.acp`；exec 的 `startLiveParser(handle, cwd, sink)` 喂 `sink.exec`；两条路径各自 `finishStream()` |
+| `core/subagent-session.mjs` | `recordCliSubagentSession` 接受 `streamTurn.completed`：流式已写完时**不再重复追加 turn**，只返回既有子会话 |
+
+### 一次调用不再写两遍
+
+0.13 的做法是「跑完写一条 turn」；有了流式之后，如果两条都跑就会重复写。
+现在 `recordCliSubagent` 收到 `streamTurn: { completed: true }` 时直接返回，
+turn 计数由 sink 的 `close()` 负责 —— 不会出现 turn 3/4 这种跳号。
+
+### 测试
+819 tests / 797 pass / 0 fail / 22 skip（新增 `tests/keystone/cli-subagent-stream.test.mjs` 4 条：
+ACP 逐条落盘、exec NDJSON 落盘、同 sessionId 复用子会话、两条路径接线源码闸门）。
+
 ## [0.13.1] - 2026-12-18
 
 ### Fixed（点开 CLI 子会话报「subagent descriptor is corrupt」）
