@@ -9,6 +9,35 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.1] - 2026-12-19
+
+### Fixed（一次调用建了两条子会话：一条有内容、一条是空壳）
+
+用户实测会话 `session-cae8c728-8561-44a4-8fb2-9c7878e77184` 暴露：4 次 `*_run` 产生了
+**8 条** catalog 条目（每次调用两条）。
+
+**根因链**：
+
+1. ACP 路径在 `session/new` **拿到 sessionId 之前**就 `startStream()`，此时
+   `args.sessionId` 为空 → 按「新子会话」建了 `442fb8ae`（有真实内容，26 事件）。
+2. 建完后 `sink.bindSessionId(...)` 才被调用，但那时 `recordCliSubagent` 的**调用签名只有
+   4 个参数**（`res, cwd, args, exec`），第 5 个 `info` 被静默丢弃 → `streamTurn`
+   传不进去 → 走「跑完写一条」的分支。
+3. 该分支读 map 找不到刚建的那条（`bindSessionId` 还没来得及登记、或登记顺序在后）→
+   **又新建一条空壳** `48bf7905`（14 事件，只有 turn 骨架，无 tool/assistant 内容）。
+
+**修法**：
+
+- `recordCliSubagent(res, cwd, args, exec, info)` 补上 `info` 形参，并用
+  `Object.assign({ providerId, cwd }, info)` 透传给 `tryRecordCliSubagentSession`
+  —— `streamTurn.completed` 终于能到达。
+- 新增 `streamBound` 标志：`bindSessionId` 成功登记后置位；`recordCliSubagent`
+  见到它就**整段跳过** —— 流式路径已经写完这次调用，不该再补一条。
+
+### 测试
+820 tests / 798 pass / 0 fail / 22 skip（新增「防重复建」闸门 1 条，锁死 `info` 透传与
+`streamBound` 短路）。
+
 ## [0.14.0] - 2026-12-18
 
 ### Added（子会话流式回传：CLI 调用与官方子代理一样的实时体验）

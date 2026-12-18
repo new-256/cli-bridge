@@ -424,14 +424,16 @@ function createRunner(o) {
   // ── 0.12.0：一次成功的 CLI 调用 → 「子智能体」分栏里的可点开本地子会话 ──────
   // 记录逻辑在 core/subagent-session.mjs（动态 import：动态沙箱里拿不到就跳过）。
   // 任何失败都吞掉 —— 记录子会话绝不能影响 *_run 的结果。
-  async function recordCliSubagent(res, cwd, args, exec) {
+  async function recordCliSubagent(res, cwd, args, exec, info) {
     try {
       if (!res || !res.ok || res.background) return
       if (!exec || !exec.agent) return
+      // 流式路径已把这次调用写进子会话（且已登记映射）→ 不再重复记录
+      if (streamBound) return
       let mod = null
       try { mod = await import('./subagent-session.mjs') } catch (e) { mod = null }
       if (!mod || typeof mod.tryRecordCliSubagentSession !== 'function') return
-      await mod.tryRecordCliSubagentSession(ctx, exec, args, res, { providerId: provider.id, cwd: cwd })
+      await mod.tryRecordCliSubagentSession(ctx, exec, args, res, Object.assign({ providerId: provider.id, cwd: cwd }, info || {}))
     } catch (e) { /* 记录失败不影响调用结果 */ }
   }
 
@@ -512,6 +514,7 @@ function createRunner(o) {
     // 子会话 log 在执行过程中就逐条 append（界面订阅即可实时看到）。
     // 记录失败被吞掉，绝不影响调用结果。
     let streamSink = null
+    let streamBound = false
     async function startStream() {
       try {
         let mod = null
@@ -671,7 +674,7 @@ function createRunner(o) {
             if (r.usage && typeof r.usage.totalTokens === 'number') acpRes.totalTokens = r.usage.totalTokens
             if (!r.ok) acpRes.stderr = 'ACP stopReason=' + String(r.stopReason || '?')
             // 流式路径已写完这个 turn：先登记映射（多轮靠它接上），再 close。
-            try { if (streamSink && r.sessionId) streamSink.bindSessionId(provider.id, r.sessionId) } catch (e) { /* ignore */ }
+            try { if (streamSink && r.sessionId) { streamSink.bindSessionId(provider.id, r.sessionId); streamBound = true } } catch (e) { /* ignore */ }
             await finishStream(!!r.ok)
             await recordCliSubagent(acpRes, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!r.ok } })
             engine.end(acpRes, cwd); return acpRes
@@ -702,7 +705,7 @@ function createRunner(o) {
       if (acpFallback && res && typeof res === 'object') {
         try { res.transportFallback = acpFallback } catch (e) { /* 冻结结果对象 */ }
       }
-      try { if (streamSink && res && res.sessionId) streamSink.bindSessionId(provider.id, res.sessionId) } catch (e) { /* ignore */ }
+      try { if (streamSink && res && res.sessionId) { streamSink.bindSessionId(provider.id, res.sessionId); streamBound = true } } catch (e) { /* ignore */ }
       await recordCliSubagent(res, cwd, args, exec, { providerId: provider.id, streamTurn: { completed: !!(res && res.ok) } })
       engine.end(res, cwd); return res
     } catch (e) {

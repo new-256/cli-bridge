@@ -96,7 +96,7 @@ test('bridge-kit coreExecute 接上了子会话记录（源码闸门）', () => 
   const s = readFileSync(join(ROOT, 'core', 'bridge-kit.mjs'), 'utf8')
   assert.match(s, /async function recordCliSubagent\(/, 'recordCliSubagent helper exists')
   assert.match(s, /import\('\.\/subagent-session\.mjs'\)/, 'dynamic import of subagent-session')
-  assert.match(s, /tryRecordCliSubagentSession\(ctx, exec, args, res, \{ providerId: provider\.id, cwd: cwd \}\)/, 'passes provider id + cwd')
+  assert.match(s, /tryRecordCliSubagentSession\(ctx, exec, args, res, Object\.assign\(\{ providerId: provider\.id, cwd: cwd \}, info \|\| \{\}\)\)/, 'passes provider id + cwd, and forwards streamTurn info')
   // 三处成功路径都要接：acp / 主 exec / background
   const hits = s.split('\n').filter((l) => l.includes('recordCliSubagent(') && !l.includes('function recordCliSubagent'))
   assert.ok(hits.length >= 4, 'hook at acp, exec, background, provider.execute paths')
@@ -190,4 +190,18 @@ test('老映射（无 hasDescriptor）追加 turn 时补一条 subagent/descript
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
   }
+})
+
+test('防重复建：流式已 bind 的会话不再走 recordCliSubagent（一次调用只建一条子会话）', async () => {
+  // 实测事故（2026-12-19 测试会话 cae8c728）：ACP 在拿到 sessionId 前就开了流式 sink
+  // 并新建子会话；recordCliSubagent 因为 map 里还没登记，又建了一条空壳 ——
+  // 同一次调用出现两条子会话（一条有内容，一条只有骨架）。
+  const { readFileSync } = await import('node:fs')
+  const s = readFileSync(new URL('../../core/bridge-kit.mjs', import.meta.url), 'utf8')
+  assert.match(s, /let streamBound = false/, 'streamBound flag declared')
+  assert.match(s, /if \(streamBound\) return/, 'recordCliSubagent skips once the stream已bind')
+  assert.match(s, /streamSink\.bindSessionId\(provider\.id, r\.sessionId\); streamBound = true/, 'ACP bind marks streamBound')
+  assert.match(s, /streamSink\.bindSessionId\(provider\.id, res\.sessionId\); streamBound = true/, 'exec bind marks streamBound')
+  // 签名必须接住 info，否则 streamTurn 被丢掉、又走「跑完写一条」重复建
+  assert.match(s, /async function recordCliSubagent\(res, cwd, args, exec, info\)/, 'recordCliSubagent accepts info')
 })
