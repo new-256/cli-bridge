@@ -9,6 +9,42 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.12.0] - 2026-12-18
+
+### Added（CLI 子 agent 也会出现在「子智能体」分栏里 · 可点开看本次会话）
+
+用户要求：「cli 子 agent 的会话能够像官方的子 agent 一样出现在 dsh 的会话列表里」，
+并且要**可点开的本地子会话**。
+
+**机制**（照 `@deepseek-ai/dsh-deepseek-chat-import` 的写法）：
+
+1. 一次成功的 `*_run`（preset 形态）完成后，用 `ctx.sessionData.create(header, {seed})`
+   造一个新 Session：`header.origin = 'subagent'`、`parentSession = 当前会话 id`。
+   seed 事件 = `turn/start → step/start → system/message(空) → user/message(提示词)
+   → assistant/message(CLI 回答) → step/end → turn/end → session/title`（seq 连续、
+   time 非递减；已用 DSH 的 `validateSessionLog` 验过）。
+2. `ctx.agents.createFromData(data, { mode:'create' })` 入册 → `dispose()`。
+3. 父会话 `session.append('subagent/catalog', { version:1, childId, childCreatedAt,
+   mode:'one-shot', label })` → 父会话的 `subagentCatalog` 投影多一行。
+   `label` = `opencode · 提示词前 60 字`；子会话 title 同。
+
+于是会话面板的「子智能体」分栏出现这一条（**一次性、只读**的子会话，点开即本次
+CLI 调用的对话记录——问 / 答）。选 `one-shot`（不是 continuable）：它没有活着的
+DSH Agent，不能续谈（续谈还是走 `*_continue`）。
+
+**落点**：`core/subagent-session.mjs`（新）提供 `buildCliRunSeed` /
+`recordCliSubagentSession`；`core/bridge-kit.mjs` 的 `coreExecute` 在四处成功出口
+（ACP / exec / background / provider.execute）调 `recordCliSubagent`（动态 import，
+动态沙箱里拿不到就跳过）。记录失败被吞掉，**绝不影响调用结果**。
+
+**限制**：只有预设形态（`cli-bridge-first` 的原生 `*_run` 工具，有 `exec.agent`）能挂；
+MCP 形态（`mcp__cli__*`）是外部子进程工具，没有 DSH Agent 上下文。
+普通左侧「会话列表」依旧不显示它（DSH 的 `sessionVisible` 对 origin=subagent 恒 false，
+官方子代理亦然）——它出现在会话面板的「子智能体」分栏。
+
+### 测试
+812 tests / 790 pass / 0 fail / 22 skip（新增 `tests/keystone/cli-subagent-session.test.mjs` 6 条）。
+
 ## [0.11.0] - 2026-12-17
 
 ### Changed（灯只留一盏 · 显示当前调用的家名 · 点开只看本次调用）

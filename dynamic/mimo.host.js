@@ -421,6 +421,20 @@ function createRunner(o) {
   }
 
   let built_env = null
+  // ── 0.12.0：一次成功的 CLI 调用 → 「子智能体」分栏里的可点开本地子会话 ──────
+  // 记录逻辑在 core/subagent-session.mjs（动态 import：动态沙箱里拿不到就跳过）。
+  // 任何失败都吞掉 —— 记录子会话绝不能影响 *_run 的结果。
+  async function recordCliSubagent(res, cwd, args, exec) {
+    try {
+      if (!res || !res.ok || res.background) return
+      if (!exec || !exec.agent) return
+      let mod = null
+      try { mod = await import('./subagent-session.mjs') } catch (e) { mod = null }
+      if (!mod || typeof mod.tryRecordCliSubagentSession !== 'function') return
+      await mod.tryRecordCliSubagentSession(ctx, exec, args, res, { providerId: provider.id, cwd: cwd })
+    } catch (e) { /* 记录失败不影响调用结果 */ }
+  }
+
   function spawnSpec(argv, cwd, callerSignal) {
     const spec = { argv, cwd, stdio, graceMs: 5000 }
     if (callerSignal) spec.signal = callerSignal
@@ -533,6 +547,7 @@ function createRunner(o) {
       engine.begin(cwd)
       try {
         const res = await provider.execute({ args, exec, backend, cwd, built, engine, ctx, o, runSync })
+        await recordCliSubagent(res, cwd, args, exec)
         engine.end(res, cwd); return res
       } catch (e) {
         const res = mk({ status: 'SPAWN_ERROR', mode: built.mode, backend, stderr: String(e && e.message || e) })
@@ -557,6 +572,7 @@ function createRunner(o) {
               const res = provider.buildResult(provider.parseJson(s.stdoutText), outcome, built.mode, s.stderrText, s.stdoutText, backend)
               if (bgKilled && !res.ok) { res.status = 'HUNG_TIMEOUT'; res.stderr = (res.stderr ? res.stderr + ' ' : '') + '[killed by timeout guard after ' + built.timeoutSec + 's; raise timeoutSec for long builds]' }
               engine.end(res, cwd)
+              try { void recordCliSubagent(res, cwd, args, exec) } catch (e) { /* ignore */ }
               return { status: res.ok ? 'completed' : 'failed', detail: provider.id + ' ' + res.status, output: JSON.stringify(res) }
             }).catch(function (err) { disposeLive(); disposeGuard(); engine.end(mk({ status: 'JOB_ERROR', backend }), cwd); return { status: 'failed', detail: String(err && err.message || err) } })
             return { cancel: function () { try { handle.terminate() } catch (e) {} }, done }
@@ -630,6 +646,7 @@ function createRunner(o) {
             })
             if (r.usage && typeof r.usage.totalTokens === 'number') acpRes.totalTokens = r.usage.totalTokens
             if (!r.ok) acpRes.stderr = 'ACP stopReason=' + String(r.stopReason || '?')
+            await recordCliSubagent(acpRes, cwd, args, exec)
             engine.end(acpRes, cwd); return acpRes
           } catch (e) {
             acpFallback = { from: 'acp', to: 'exec', reason: String(e && e.message || e) }
@@ -656,6 +673,7 @@ function createRunner(o) {
       if (acpFallback && res && typeof res === 'object') {
         try { res.transportFallback = acpFallback } catch (e) { /* 冻结结果对象 */ }
       }
+      await recordCliSubagent(res, cwd, args, exec)
       engine.end(res, cwd); return res
     } catch (e) {
       const res = mk({ status: 'SPAWN_ERROR', mode: built.mode, backend, stderr: String(e && e.message || e) })
