@@ -4,10 +4,11 @@
 // 本地子会话（Session origin:'subagent' + 父会话 subagent/catalog 事件）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildCliRunSeed, cliSubagentLabel, recordCliSubagentSession, CLI_SESSION_FORMAT_VERSION } from '../../core/subagent-session.mjs'
+import { buildCliRunSeed, buildCliRunTurnEvents, cliSubagentLabel, recordCliSubagentSession, readSubagentMap, CLI_SESSION_FORMAT_VERSION } from '../../core/subagent-session.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -101,4 +102,55 @@ test('bridge-kit coreExecute 接上了子会话记录（源码闸门）', () => 
   assert.match(m, /origin: 'subagent'/, 'child session origin subagent')
   assert.match(m, /parentSession: session\.id/, 'child links to parent session')
   assert.match(m, /subagent\/catalog/, 'parent catalog event appended')
+})
+
+test('buildCliRunTurnEvents：追加 turn（6 条，seq 从 seqStart 起，turn 号递增）', () => {
+  const ev = buildCliRunTurnEvents({ turn: 2, seqStart: 8, prompt: 'follow up', response: 'answer', providerId: 'opencode', createdAt: 3000, endedAt: 4000 })
+  assert.equal(ev.length, 6)
+  assert.deepEqual(ev.map((e) => e.seq), [8, 9, 10, 11, 12, 13])
+  assert.deepEqual(ev.map((e) => e.type), ['turn/start', 'step/start', 'user/message', 'assistant/message', 'step/end', 'turn/end'])
+  assert.equal(ev[0].data.turn, 2)
+  assert.equal(ev[2].data.content[0].text, 'follow up')
+  assert.equal(ev[3].data.message.content[0].text, 'answer')
+  assert.equal(ev[5].data.reason.kind, 'completed')
+})
+
+test('多轮：同 CLI sessionId 的第二次调用 → 追加 turn 到同一条子会话（不再新建）', async () => {
+  const tmp = join(tmpdir(), 'clb-subagent-map-' + process.pid + '-' + Date.now())
+  mkdirSync(tmp, { recursive: true })
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = tmp
+  try {
+    let appends = []
+    let opened = null
+    const ctx = {
+      get(k) {
+        if (k === 'sessionData') return {
+          create: async (h, o) => ({ header: h }),
+          open: async (id, o) => { opened = { id, o }; return { seq: 8, append: (ev) => appends.push(...ev), flush: async () => {}, close: async () => {} } }
+        }
+        if (k === 'agents') return { createFromData: async () => ({ dispose: async () => {} }) }
+        return undefined
+      }
+    }
+    const session = { id: 'parent-x', append: () => {} }
+    const exec = { agent: { id: 'parent-x', session } }
+
+    const id1 = await recordCliSubagentSession(ctx, exec, { prompt: 'first' }, { ok: true, response: 'r1', sessionId: 'cli-sess-1' }, { providerId: 'opencode' })
+    assert.ok(id1)
+    let map = readSubagentMap()
+    assert.deepEqual(map['opencode::cli-sess-1'], { childId: id1, turns: 1 })
+
+    const id2 = await recordCliSubagentSession(ctx, exec, { prompt: 'second' }, { ok: true, response: 'r2', sessionId: 'cli-sess-1' }, { providerId: 'opencode' })
+    assert.equal(id2, id1, 'same child session reused')
+    assert.equal(opened.id, id1)
+    assert.deepEqual(opened.o, { mode: 'write' })
+    assert.equal(appends.length, 6)
+    assert.equal(appends[0].seq, 8)
+    assert.equal(appends[0].data.turn, 2)
+    map = readSubagentMap()
+    assert.equal(map['opencode::cli-sess-1'].turns, 2)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+  }
 })

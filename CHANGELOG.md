@@ -9,6 +9,30 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.13.0] - 2026-12-18
+
+### Changed（CLI 子会话 → 多轮持久会话）
+
+0.12.0 的子会话是 one-shot（一次调用一条、只读、每次新建）。用户要求「即使是 cli
+调用也应该有与 dsh 官方插件一样的体验，**至少由 agent 调用的多轮持久会话应该被支持**」。
+
+现在的行为：
+
+- 同一 CLI 会话（`res.sessionId`，如 `ses_xxx`）的 `*_run` → `*_continue` → … 全部
+  **追加到同一条子会话**：第 1 次建 turn 1，之后每次 `sessionData.open(childId,{mode:'write'})`
+  → `data.append(buildCliRunTurnEvents({turn: n, seqStart: data.seq, …}))` → `flush` → `close`。
+- turn 号 +1，seq 接着原 log 的 `data.seq` 走（实测该子会话在创建后还多了
+  session/end-seed、permission/preset 等 4 条 → seq 从 12 起接）。
+- 父子映射存 `{DSH_HOME}/cli-bridge-subagent-sessions.json`：
+  `{ "<providerId>::<cliSessionId>": { "childId": "...", "turns": 2 } }`。
+  找不到映射（含 0.12 时代建的旧子会话）→ 照旧新建一条。
+- 追加失败 → 吞掉并退回「新建一条」，不丢这次调用。
+- 新增 `buildCliRunTurnEvents()`（6 条：turn/start → step/start → user/message →
+  assistant/message → step/end → turn/end）；`validateSessionLog` 验过 2 轮 14 条 OK。
+
+### 测试
+814 tests / 792 pass / 0 fail / 22 skip。
+
 ## [0.12.0] - 2026-12-18
 
 ### Added（CLI 子 agent 也会出现在「子智能体」分栏里 · 可点开看本次会话）

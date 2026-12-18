@@ -1,7 +1,8 @@
-// core/subagent-session.mjs — CLI 桥接的「可点开的本地子会话」（0.12.0）。
+// core/subagent-session.mjs — CLI 桥接的「可点开的本地子会话」（0.12.0 / 0.13.0 多轮）。
 //
 // 用户要求：CLI 子 agent 的会话要像官方的子 agent 一样，出现在 DSH 的
-// 「子智能体」分栏里，并且**可点开**看这一次调用的对话记录。
+// 「子智能体」分栏里，**可点开**看对话记录，并且**多轮持久**——
+// 同一 CLI 会话（sessionId）的 `*_run` → `*_continue` … 都追加到同一条子会话。
 //
 // DSH 的官方子代理是 Session（origin:'subagent'）+ 父会话 log 里的一条
 // `subagent/catalog` 事件（subagentCatalog 投影的输入）。官方本地子代理走
@@ -12,6 +13,10 @@
 //   → agents.createFromData(data, { mode:'create' }) → handle.dispose()
 //   → 父会话 session.append('subagent/catalog', { version:1, mode:'one-shot', label, … })
 //
+// 后续 turn（同一 CLI sessionId 的 *_continue）：
+//   sessionData.open(childId, { mode:'write' }) → data.append(turnEvents) → flush → close
+//   （turn 号 +1，seq 接着 data.seq；父子映射存 {dsh_home}/cli-bridge-subagent-sessions.json）
+//
 // seed 事件的形状逐字照 dsh-deepseek-chat-import 的 LogBuilder：
 //   turn/start → step/start → system/message(空) → user/message → assistant/message
 //   → step/end → turn/end → session/title
@@ -19,12 +24,50 @@
 // 该模块**不 import @deepseek-ai/***（宿主 realm 解析不到）；全部走 ctx.get(...) 拿服务。
 // 任何一步失败都只是「没有子会话记录」，绝不能影响 *_run 的结果（调用方 try/catch）。
 import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 /** DSH session 的格式版本（dsh-session types.ts: SESSION_FORMAT_VERSION = 4）。 */
 export const CLI_SESSION_FORMAT_VERSION = 4
 
+/** 多轮映射文件：{ "<providerId>::<cliSessionId>": { childId, turns } }。 */
+const SUBAGENT_MAP_FILE = 'cli-bridge-subagent-sessions.json'
+
+function dshHome(env) {
+  const e = env || process.env || {}
+  if (e.DSH_HOME) return String(e.DSH_HOME)
+  if (process.platform === 'win32' && e.APPDATA) return join(String(e.APPDATA), 'DSH Desktop', 'dsh-home')
+  if (e.HOME) return join(String(e.HOME), '.dsh')
+  return ''
+}
+
+export function subagentMapPath(env) {
+  const h = dshHome(env)
+  return h ? join(h, SUBAGENT_MAP_FILE) : ''
+}
+
+export function readSubagentMap(env) {
+  try {
+    const p = subagentMapPath(env)
+    if (p && existsSync(p)) {
+      const j = JSON.parse(readFileSync(p, 'utf8'))
+      if (j && typeof j === 'object') return j
+    }
+  } catch (e) { /* 坏文件 → 当空 */ }
+  return {}
+}
+
+export function writeSubagentMap(map, env) {
+  try {
+    const p = subagentMapPath(env)
+    if (!p) return
+    mkdirSync(dirname(p), { recursive: true })
+    writeFileSync(p, JSON.stringify(map, null, 1), 'utf8')
+  } catch (e) { /* 写不了 → 下次按没有 */ }
+}
+
 /**
- * 构造一次 CLI 调用的 Session seed 事件（连续 seq、非递减 time）。
+ * 构造一次 CLI 调用的 Session seed 事件（第 1 个 turn；连续 seq、非递减 time）。
  * @param {{prompt:string, response:string, providerId?:string, createdAt?:number, endedAt?:number, title?:string}} o
  * @returns {object[]} SessionEvent[]
  */
@@ -69,6 +112,47 @@ export function buildCliRunSeed(o) {
   return events
 }
 
+/**
+ * 给已有的子会话追加下一个 turn（*_continue 用）。
+ * @param {{turn:number, seqStart:number, prompt:string, response:string, providerId?:string, createdAt?:number, endedAt?:number}} o
+ * @returns {object[]} SessionEvent[]（6 条：turn/start, step/start, user/message, assistant/message, step/end, turn/end）
+ */
+export function buildCliRunTurnEvents(o) {
+  const opt = o || {}
+  const turn = Number.isFinite(opt.turn) ? opt.turn : 2
+  const seqStart = Number.isFinite(opt.seqStart) ? opt.seqStart : 0
+  const t0 = Number.isFinite(opt.createdAt) ? opt.createdAt : Date.now()
+  const t1 = Number.isFinite(opt.endedAt) ? opt.endedAt : t0
+  const events = []
+  let seq = seqStart
+  const add = (ev, time) => {
+    events.push(Object.assign({}, ev, { seq: seq++, time: time === undefined ? t0 : time }))
+  }
+  add({ type: 'turn/start', data: { turn } })
+  add({ type: 'step/start', data: { turn, step: 1 } })
+  add({
+    type: 'user/message',
+    data: { id: randomUUID(), role: 'user', content: [{ type: 'text', text: String(opt.prompt || '') }], source: { kind: 'user' } },
+    surfaceOp: 'append'
+  })
+  add({
+    type: 'assistant/message',
+    data: {
+      turn, step: 1,
+      message: {
+        id: randomUUID(), role: 'assistant',
+        content: [{ type: 'text', text: String(opt.response || '') }],
+        source: { kind: 'model', provider: 'cli-bridge', model: String(opt.providerId || 'cli') }
+      },
+      stream: []
+    },
+    surfaceOp: 'append'
+  }, t1)
+  add({ type: 'step/end', data: { turn, step: 1 } }, t1)
+  add({ type: 'turn/end', data: { turn, reason: { kind: 'completed' } } }, t1)
+  return events
+}
+
 /** 短 label：给「子智能体」列表里那一行用（`opencode · 前 60 字`）。 */
 export function cliSubagentLabel(providerId, prompt) {
   const text = String(prompt || '').replace(/\s+/g, ' ').trim()
@@ -78,6 +162,7 @@ export function cliSubagentLabel(providerId, prompt) {
 
 /**
  * 一次 CLI 调用完成后，在父会话的「子智能体」目录里放一条可点开的本地子会话。
+ * 同一 CLI sessionId 的后续调用 → 追加 turn 到**同一条**子会话（多轮持久）。
  *
  * @param {object} ctx   preset 的 ctx（有 get(...)）
  * @param {object} exec  ToolExecution（.agent 是调用它的 Agent）
@@ -104,8 +189,28 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
   const response = String(res.response || '')
   const label = String((info && info.label) || cliSubagentLabel(providerId, prompt))
   const now = Date.now()
-  const id = randomUUID()
+  const key = res.sessionId ? providerId + '::' + String(res.sessionId) : ''
 
+  // ── 多轮：这个 CLI 会话已有子会话 → 追加下一个 turn ─────────────────────
+  if (key) {
+    const map0 = readSubagentMap()
+    const rec = map0[key]
+    if (rec && rec.childId) {
+      try {
+        const data = await sessionData.open(rec.childId, { mode: 'write' })
+        const turn = Number(rec.turns || 1) + 1
+        const events = buildCliRunTurnEvents({ turn, seqStart: Number(data.seq || 0), createdAt: now, endedAt: now, prompt, response, providerId })
+        data.append(events)
+        await data.flush()
+        await data.close()
+        writeSubagentMap(Object.assign(map0, { [key]: Object.assign({}, rec, { turns: turn }) }))
+        return rec.childId
+      } catch (e) { /* 追加失败 → 退回到新建一条（不丢这次调用） */ }
+    }
+  }
+
+  // ── 第一次在这个 CLI 会话上调用 → 新建子会话 ───────────────────────────
+  const id = randomUUID()
   const header = {
     version: CLI_SESSION_FORMAT_VERSION,
     id,
@@ -131,6 +236,7 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
     mode: 'one-shot',
     label
   })
+  if (key) writeSubagentMap(Object.assign(readSubagentMap(), { [key]: { childId: id, turns: 1 } }))
   return id
 }
 
