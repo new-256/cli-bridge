@@ -177,6 +177,16 @@ function makeSink(data, opts) {
     begin() {
       event('turn/start', { turn })
       event('step/start', { turn, step })
+      // 0.14.7：turn 1 补 system/message —— 它是 UI surface 投影的第 0 号节点
+      // （对话容器根）。0.14.4 改 seed 时把它删了，子会话点开只有
+      // 「一次性子智能体记录」提示、没有对话（实测 session-2b4317e1）。
+      // 放在 turn 内部，与 core/subagent-session.mjs 的 buildCliRunSeed 一致。
+      if (turn === 1) {
+        event('system/message', {
+          turn, step,
+          message: { id: randomUUID(), role: 'system', content: [], source: { kind: 'system-prompt' } }
+        }, { surfaceOp: 'append' })
+      }
       if (o.prompt) {
         event('user/message', {
           id: randomUUID(), role: 'user',
@@ -268,6 +278,9 @@ function makeSink(data, opts) {
         flushText()
         event('step/end', { turn, step })
         event('turn/end', { turn, reason: reason || { kind: 'completed' } })
+        if (sink._meta && sink._meta.label) {
+          event('session/title', { title: sink._meta.label, messageSeqs: [], source: { kind: 'user' } })
+        }
         await data.flush()
       } finally {
         try { await data.close() } catch (e) { /* ignore */ }

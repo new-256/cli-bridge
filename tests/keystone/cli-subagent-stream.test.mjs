@@ -83,8 +83,9 @@ test('流式：ACP 的每条 session/update 都即时落到子会话 log（不�
 
     await sink.close()
     const types = rec.events.map((e) => e.type)
-    assert.equal(types[types.length - 1], 'turn/end', 'turn closed')
-    assert.equal(types[types.length - 2], 'step/end', 'step closed')
+    assert.equal(types[types.length - 1], 'session/title', 'title appended at close')
+    assert.equal(types[types.length - 2], 'turn/end', 'turn closed')
+    assert.equal(types[types.length - 3], 'step/end', 'step closed')
     assert.equal(rec.closed, true, 'write handle closed')
     assert.equal(rec.flushed, true, 'flushed')
     // seq 连续
@@ -110,7 +111,8 @@ test('流式：exec NDJSON（tool_use / text / step_finish）写进子会话', a
     sink.exec({ type: 'text', part: { text: 'x'.repeat(250) } })
     assert.equal(rec.events[base + 2].type, 'assistant/message')
     await sink.close()
-    assert.equal(rec.events[rec.events.length - 1].type, 'turn/end')
+    assert.equal(rec.events[rec.events.length - 1].type, 'session/title')
+    assert.equal(rec.events[rec.events.length - 2].type, 'turn/end')
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
   }

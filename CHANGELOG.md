@@ -9,6 +9,47 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.7] - 2026-12-19
+
+### Fixed（子会话点开只有「一次性子智能体记录」提示、没有对话内容）
+
+用户会话 `session-2b4317e1-d6a3-4ba6-9cc7-f7e35660d493`：`opencode_run` 执行成功，
+子会话 `18e0a4f3` 数据层完全正常（25 条事件、流式写入时间戳分散、turn/end=completed），
+**但 UI 点开只显示提示框，不显示对话**。
+
+**根因**：0.14.4 改 seed 时把 `system/message` 一起删了。它是 UI surface 投影的
+**第 0 号节点**（对话容器根），缺了它对话就渲染不出来。对比 UI 正常的
+`deced030`（`buildCliRunSeed` 建的）：有 `system/message` + `session/title`；
+`18e0a4f3`（流式 sink 建的）两条都缺。
+
+**修法**：
+- `sink.begin()` 在 **turn 1** 时补写 `system/message`（`surfaceOp: 'append'`），
+  位置在 `turn/start` → `step/start` 之后、`user/message` 之前 —— 与
+  `core/subagent-session.mjs` 的 `buildCliRunSeed` 结构完全一致。
+- `sink.close()` 补写 `session/title`（UI 标题栏显示子会话名）。
+
+seed 仍然只有 `subagent/descriptor`（不含 turn 事件），因此
+`openWrite` 不会再补 `interrupted` closer（0.14.4 的修复保持不变）。
+
+### 端到端验证（真实 opencode CLI）
+
+```
+0 subagent/descriptor
+1 turn/start t=1
+2 step/start t=1
+3 system/message t=1 surfaceOp=append   ← 在 turn 内、user 前
+4 user/message
+5 assistant/message t=1
+6 step/end t=1
+7 turn/end t=1  (completed)
+8 session/title
+```
+
+与 `deced030`（UI 正常）的结构完全对齐。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip。
+
 ## [0.14.6] - 2026-12-19
 
 ### Fixed（`*_run` 默认后台 → JOB_START_ERROR → 子会话只剩骨架、没有过程消息）
