@@ -8,32 +8,35 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildCliRunSeed, buildCliRunTurnEvents, cliSubagentLabel, recordCliSubagentSession, readSubagentMap, CLI_SESSION_FORMAT_VERSION } from '../../core/subagent-session.mjs'
+import { buildCliRunSeed, buildCliRunTurnEvents, cliSubagentLabel, recordCliSubagentSession, readSubagentMap, writeSubagentMap, CLI_SESSION_FORMAT_VERSION } from '../../core/subagent-session.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 test('buildCliRunSeed：seq 连续、time 非递减、turn 结构完整（turn/start..turn/end）', () => {
   const ev = buildCliRunSeed({ prompt: 'do it', response: 'done', providerId: 'opencode', createdAt: 1000, endedAt: 2000, title: 'opencode · do it' })
-  assert.equal(ev.length, 8)
+  assert.equal(ev.length, 9)
   ev.forEach((e, i) => {
     assert.equal(e.seq, i, 'seq contiguous')
     assert.equal(typeof e.time, 'number')
     if (i > 0) assert.ok(e.time >= ev[i - 1].time, 'time non-decreasing')
   })
-  assert.deepEqual(ev.map((e) => e.type), ['turn/start', 'step/start', 'system/message', 'user/message', 'assistant/message', 'step/end', 'turn/end', 'session/title'])
+  assert.deepEqual(ev.map((e) => e.type), ['turn/start', 'step/start', 'subagent/descriptor', 'system/message', 'user/message', 'assistant/message', 'step/end', 'turn/end', 'session/title'])
+  // descriptor 必须存在且形状合规（缺了它，点开子会话会报 descriptor is corrupt）
+  assert.deepEqual(ev[2].data, { version: 3, mode: 'one-shot', provider: 'cli-bridge', label: 'opencode · do it' })
   assert.equal(ev[0].data.turn, 1)
-  assert.equal(ev[3].data.role, 'user')
-  assert.deepEqual(ev[3].data.content, [{ type: 'text', text: 'do it' }])
-  assert.equal(ev[4].data.message.role, 'assistant')
-  assert.deepEqual(ev[4].data.message.content, [{ type: 'text', text: 'done' }])
-  assert.equal(ev[4].data.message.source.kind, 'model')
-  assert.equal(ev[6].data.reason.kind, 'completed')
-  assert.equal(ev[7].data.title, 'opencode · do it')
+  assert.equal(ev[4].data.role, 'user')
+  assert.deepEqual(ev[4].data.content, [{ type: 'text', text: 'do it' }])
+  assert.equal(ev[5].data.message.role, 'assistant')
+  assert.deepEqual(ev[5].data.message.content, [{ type: 'text', text: 'done' }])
+  assert.equal(ev[5].data.message.source.kind, 'model')
+  assert.equal(ev[7].data.reason.kind, 'completed')
+  assert.equal(ev[8].data.title, 'opencode · do it')
 })
 
-test('buildCliRunSeed：不带 title 时不出 session/title 事件（7 条）', () => {
+test('buildCliRunSeed：不带 title 时不出 session/title 事件（8 条，descriptor 仍在）', () => {
   const ev = buildCliRunSeed({ prompt: 'p', response: 'r' })
-  assert.equal(ev.length, 7)
+  assert.equal(ev.length, 8)
+  assert.equal(ev.some((e) => e.type === 'subagent/descriptor'), true)
   assert.equal(ev.some((e) => e.type === 'session/title'), false)
 })
 
@@ -70,7 +73,7 @@ test('recordCliSubagentSession：建 origin:subagent + parentSession 的 Session
   assert.equal(calls.create.header.isSeeded, false)
   assert.equal(calls.create.header.cwd, 'C:/work')
   assert.equal(Array.isArray(calls.create.opts.seed), true)
-  assert.equal(calls.create.opts.seed.length, 8)
+  assert.equal(calls.create.opts.seed.length, 9)
   assert.equal(calls.dispose, 1, 'createFromData handle disposed')
   assert.equal(calls.append.type, 'subagent/catalog')
   assert.equal(calls.append.data.version, 1)
@@ -139,17 +142,51 @@ test('多轮：同 CLI sessionId 的第二次调用 → 追加 turn 到同一条
     const id1 = await recordCliSubagentSession(ctx, exec, { prompt: 'first' }, { ok: true, response: 'r1', sessionId: 'cli-sess-1' }, { providerId: 'opencode' })
     assert.ok(id1)
     let map = readSubagentMap()
-    assert.deepEqual(map['opencode::cli-sess-1'], { childId: id1, turns: 1 })
+    assert.equal(map['opencode::cli-sess-1'].childId, id1)
+    assert.equal(map['opencode::cli-sess-1'].turns, 1)
 
     const id2 = await recordCliSubagentSession(ctx, exec, { prompt: 'second' }, { ok: true, response: 'r2', sessionId: 'cli-sess-1' }, { providerId: 'opencode' })
     assert.equal(id2, id1, 'same child session reused')
     assert.equal(opened.id, id1)
     assert.deepEqual(opened.o, { mode: 'write' })
+    // 首次记录的子会话已带 descriptor（0.13.1 起），所以这次是纯 6 条 turn 事件
     assert.equal(appends.length, 6)
+    assert.equal(appends[0].type, 'turn/start')
     assert.equal(appends[0].seq, 8)
-    assert.equal(appends[0].data.turn, 2)
+    assert.equal(appends[1].data.turn, 2)
     map = readSubagentMap()
     assert.equal(map['opencode::cli-sess-1'].turns, 2)
+    assert.equal(map['opencode::cli-sess-1'].hasDescriptor, true)
+  } finally {
+    if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
+  }
+})
+
+test('老映射（无 hasDescriptor）追加 turn 时补一条 subagent/descriptor，seq 连续', async () => {
+  const tmp = join(tmpdir(), 'clb-subagent-map2-' + process.pid + '-' + Date.now())
+  mkdirSync(tmp, { recursive: true })
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = tmp
+  try {
+    // 手工造一条 0.13.0 时代的映射（没有 hasDescriptor）
+    writeSubagentMap({ 'opencode::old-sess': { childId: 'old-child', turns: 1 } })
+    let appends = []
+    const ctx = {
+      get(k) {
+        if (k === 'sessionData') return { open: async () => ({ seq: 20, append: (ev) => appends.push(...ev), flush: async () => {}, close: async () => {} }) }
+        if (k === 'agents') return { createFromData: async () => ({ dispose: async () => {} }) }
+        return undefined
+      }
+    }
+    const exec = { agent: { id: 'p', session: { id: 'p', append: () => {} } } }
+    const id = await recordCliSubagentSession(ctx, exec, { prompt: 'p2' }, { ok: true, response: 'r2', sessionId: 'old-sess' }, { providerId: 'opencode' })
+    assert.equal(id, 'old-child')
+    assert.equal(appends[0].type, 'subagent/descriptor')
+    assert.equal(appends[0].data.version, 3)
+    assert.equal(appends[0].data.mode, 'one-shot')
+    assert.equal(appends[1].type, 'turn/start')
+    assert.deepEqual(appends.map((e) => e.seq), [20, 21, 22, 23, 24, 25, 26])
+    assert.equal(readSubagentMap()['opencode::old-sess'].hasDescriptor, true)
   } finally {
     if (prev === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = prev
   }

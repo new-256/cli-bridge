@@ -30,6 +30,19 @@ import { dirname, join } from 'node:path'
 /** DSH session 的格式版本（dsh-session types.ts: SESSION_FORMAT_VERSION = 4）。 */
 export const CLI_SESSION_FORMAT_VERSION = 4
 
+/**
+ * `subagent/descriptor` 事件（0.13.1）。
+ *
+ * 子会话的 `subagent` 投影由**子会话自己的 log** 里的 `subagent/descriptor` 事件
+ * 折叠而来（dsh-subagent/descriptor.ts 的 foldSubagentDescriptor）。缺这条事件时，
+ * 点开子会话会报「历史加载失败：subagent descriptor is corrupt
+ * (subagent/catalog-diagnostic)」——这是 0.12/0.13.0 漏掉的一步。
+ *
+ * 字段按 OneShotSubagentDescriptorData（version 3 + mode 'one-shot' + provider + label）。
+ */
+export const SUBAGENT_DESCRIPTOR_VERSION = 3
+export const CLI_SUBAGENT_PROVIDER = 'cli-bridge'
+
 /** 多轮映射文件：{ "<providerId>::<cliSessionId>": { childId, turns } }。 */
 const SUBAGENT_MAP_FILE = 'cli-bridge-subagent-sessions.json'
 
@@ -82,6 +95,16 @@ export function buildCliRunSeed(o) {
   }
   add({ type: 'turn/start', data: { turn: 1 } })
   add({ type: 'step/start', data: { turn: 1, step: 1 } })
+  // 子会话自己的 subagent 描述符（必须先于第一次 request；否则点开会报 descriptor corrupt）。
+  add({
+    type: 'subagent/descriptor',
+    data: {
+      version: SUBAGENT_DESCRIPTOR_VERSION,
+      mode: 'one-shot',
+      provider: String(opt.provider || CLI_SUBAGENT_PROVIDER),
+      ...(opt.title ? { label: String(opt.title) } : {})
+    }
+  })
   // 空白 system 头（照 chat-import：第 0 号 surface 节点放空 system message）。
   add({
     type: 'system/message',
@@ -181,8 +204,11 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
 
   const sessionData = ctx.get('sessionData')
   const agentsSvc = ctx.get('agents')
-  if (!sessionData || typeof sessionData.create !== 'function') return null
-  if (!agentsSvc || typeof agentsSvc.createFromData !== 'function') return null
+  // 追加路径只需要 open（多轮）；新建路径才要 create + agents.createFromData。
+  if (!sessionData) return null
+  const canAppend = typeof sessionData.open === 'function'
+  const canCreate = typeof sessionData.create === 'function' && !!agentsSvc && typeof agentsSvc.createFromData === 'function'
+  if (!canAppend && !canCreate) return null
 
   const providerId = String((info && info.providerId) || 'cli')
   const prompt = String((args && args.prompt) || '')
@@ -195,15 +221,25 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
   if (key) {
     const map0 = readSubagentMap()
     const rec = map0[key]
-    if (rec && rec.childId) {
+    if (rec && rec.childId && canAppend) {
       try {
         const data = await sessionData.open(rec.childId, { mode: 'write' })
         const turn = Number(rec.turns || 1) + 1
         const events = buildCliRunTurnEvents({ turn, seqStart: Number(data.seq || 0), createdAt: now, endedAt: now, prompt, response, providerId })
+        // 0.13.0 及更早建的子会话缺 subagent/descriptor（会导致点开时
+        // 「subagent descriptor is corrupt」）—— 追加 turn 时顺手补上。
+        if (!rec.hasDescriptor) {
+          events.unshift(Object.assign({
+            type: 'subagent/descriptor',
+            data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label: rec.label || label }
+          }, { seq: Number(data.seq || 0), time: now }))
+          // 上面 unshift 的那条占用了 seqStart，其余整体后移一位
+          events.forEach((e, i) => { e.seq = Number(data.seq || 0) + i })
+        }
         data.append(events)
         await data.flush()
         await data.close()
-        writeSubagentMap(Object.assign(map0, { [key]: Object.assign({}, rec, { turns: turn }) }))
+        writeSubagentMap(Object.assign(map0, { [key]: Object.assign({}, rec, { turns: turn, hasDescriptor: true }) }))
         return rec.childId
       } catch (e) { /* 追加失败 → 退回到新建一条（不丢这次调用） */ }
     }
@@ -222,7 +258,7 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
   const cwd = (info && info.cwd) || undefined
   if (cwd) header.cwd = cwd
 
-  const events = buildCliRunSeed({ prompt, response, providerId, createdAt: now, endedAt: now, title: label })
+  const events = buildCliRunSeed({ prompt, response, providerId, provider: CLI_SUBAGENT_PROVIDER, createdAt: now, endedAt: now, title: label })
   const data = await sessionData.create(header, { seed: events })
   const handle = await agentsSvc.createFromData(data, { mode: 'create', signal: new AbortController().signal })
   try { await handle.dispose() } catch (e) { /* 已创建的会话记录还在 */ }
@@ -236,7 +272,9 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
     mode: 'one-shot',
     label
   })
-  if (key) writeSubagentMap(Object.assign(readSubagentMap(), { [key]: { childId: id, turns: 1 } }))
+  // hasDescriptor: true —— 新建的子会话 seed 里已经带了 subagent/descriptor，
+  // 后续追加 turn 时不必再补（否则每轮都会重复插一条）。
+  if (key) writeSubagentMap(Object.assign(readSubagentMap(), { [key]: { childId: id, turns: 1, hasDescriptor: true, label } }))
   return id
 }
 

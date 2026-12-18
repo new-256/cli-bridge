@@ -9,6 +9,32 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.13.1] - 2026-12-18
+
+### Fixed（点开 CLI 子会话报「subagent descriptor is corrupt」）
+
+用户实测截图：点开子会话 → `历史加载失败：subagent descriptor is corrupt
+(subagent/catalog-diagnostic)`。
+
+**根因**：DSH 的 `subagent` 投影（点开子会话时用来校验身份的那份数据）来自**子会话
+自己的 log** 里的 `subagent/descriptor` 事件（`dsh-subagent/src/descriptor.ts` 的
+`foldSubagentDescriptor`）。0.12/0.13.0 只写了父会话的 `subagent/catalog`，忘了子会话
+自己那条 → `projections.values.subagent === null` → 服务端直接判 corrupt。
+
+**修法**：
+
+- `buildCliRunSeed` 在 `step/start` 之后插一条
+  `subagent/descriptor = { version:3, mode:'one-shot', provider:'cli-bridge', label }`
+  （字段与 `OneShotSubagentDescriptorData` 逐项对齐）。`validateSessionLog` 仍然通过。
+- **存量修复**：多轮映射新增 `hasDescriptor` 标记。老映射（0.13.0 建的子会话）在下一次
+  `*_continue` 追加 turn 时，自动**补插**这条 descriptor（seq 接 `data.seq`，其余事件
+  整体后移一位）。
+- 追加路径的服务守卫放宽：只要 `sessionData.open` 可用就能追加，不再要求
+  `createFromData`（那是新建路径才需要的）。
+
+### 测试
+815 tests / 793 pass / 0 fail / 22 skip（新增「老映射补 descriptor」1 条）。
+
 ## [0.13.0] - 2026-12-18
 
 ### Changed（CLI 子会话 → 多轮持久会话）
