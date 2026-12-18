@@ -1,0 +1,23 @@
+fix(subagent): continue ran as a background job that could never start; concurrent writes interleaved seq
+
+The cae8c728 session showed opencode_continue failing with JOB_START_ERROR
+"session '[object Object]' has no live agent". continueToolLogic defaulted
+background to true, and jobs.start requires a live owner agent, which a preset
+execution does not provide. A background result also never reaches the child
+session, since recordCliSubagentSession returns early for res.background, so
+the call produced neither a result nor a record. agy, claude, codex and
+opencode now default background to false, matching what callers expect from a
+continue.
+
+The same session's child a3095fd5 had step/end and turn/end at seq 9-10 while
+tool/call and tool/result followed at 11-14: the ACP stream sink and
+recordCliSubagentSession both opened the same child for writing and each
+numbered events from the same data.seq. acquireChildLock serializes
+open-write-close per childId; the sink releases it on close or abort, and the
+append path in subagent-session takes the same lock through a dynamic import so
+the two modules do not form a cycle.
+
+End to end with the real CLI: run1 and run2 both SUCCESS, one child session,
+seq contiguous, turns [1,2], map turns 2.
+
+822 tests / 800 pass / 0 fail / 22 skip; all four gates clean.

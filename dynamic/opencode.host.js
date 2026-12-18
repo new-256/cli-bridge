@@ -1300,7 +1300,7 @@ function defineProvider (deps = {}) {
     const mapped = {
       prompt: a.prompt, model: a.model, agent: a.agent,
       cwd: a.cwd, files: a.files, timeoutSec: a.timeoutSec, autoApprove: a.autoApprove,
-      background: a.background === undefined ? true : a.background
+      background: a.background === undefined ? false : a.background
     }
     const sid = a.sessionId || null
     if (sid) mapped.sessionId = sid

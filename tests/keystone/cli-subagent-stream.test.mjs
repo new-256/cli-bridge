@@ -155,3 +155,33 @@ test('bridge-kit 把流式接进了 ACP 与 exec 两条路径（源码闸门）'
   assert.match(s, /streamSink\.bindSessionId\(/, 'bindSessionId maps the CLI session')
   assert.match(s, /streamTurn: \{ completed:/, 'recordCliSubagent told the turn is already written')
 })
+
+test('并发写同一个 childId 会串行（seq 不交叉）', async () => {
+  // 实测事故（a3095fd5）：ACP 的 stream sink 与 recordCliSubagentSession 同时对同一个
+  // childId 调 open()，两次都从同一个 data.seq 起算 → seq 交叉、turn/end 排到 tool/call 前。
+  const { acquireChildLock } = await import('../../core/subagent-stream.mjs')
+  const order = []
+  const rel1 = await acquireChildLock('child-x')
+  order.push('A-locked')
+  const p2 = acquireChildLock('child-x').then((rel2) => {
+    order.push('B-locked')
+    return rel2
+  })
+  // 让 B 有机会抢锁
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(order, ['A-locked'], 'B must wait while A holds the lock')
+  rel1()
+  const rel2 = await p2
+  assert.deepEqual(order, ['A-locked', 'B-locked'], 'B acquires after A releases')
+  rel2()
+})
+
+test('不同 childId 互不阻塞', async () => {
+  const { acquireChildLock } = await import('../../core/subagent-stream.mjs')
+  const r1 = await acquireChildLock('child-p')
+  let got = false
+  const p2 = acquireChildLock('child-q').then((r) => { got = true; return r })
+  const rel2 = await p2
+  assert.equal(got, true, 'another child is not blocked')
+  r1(); rel2()
+})

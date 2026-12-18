@@ -9,6 +9,57 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.3] - 2026-12-19
+
+### Fixed（`*_continue` 默认扔后台直接失败；并发写子会话导致 seq 交叉）
+
+用户测试会话 `session-cae8c728-8561-44a4-8fb2-9c7878e77184` 暴露两个新缺陷。
+
+**缺陷 A：`*_continue` 默认 `background: true` → 直接失败**
+
+```
+opencode FAILED [status=JOB_START_ERROR mode=auto]
+failed to start background job: session "[object Object]" has no live agent
+```
+
+后台 job 由 `jobs.start({ owner: exec.agent })` 建立，宿主要求 owner 是「活着的 agent」。
+预设形态下这个引用不成立 → 起不来。而 `background` 结果本来就不写子会话
+（`recordCliSubagentSession` 开头 `if (res.background) return`），于是既没记录也没结果。
+
+改为 **`background` 缺省 `false`**（agy / claude / codex / opencode 四家）。`*_run` 的缺省
+仍保留 `true`（它的语义是「派个活出去」，调用方通常显式传 `background: false`）。
+
+**缺陷 B：并发 `open()` 同一条子会话 → seq 交叉、事件乱序**
+
+`a3095fd5` 的实际事件序：
+
+```
+seq 9  step/end      ← 应该是最后
+seq 10 turn/end
+seq 11 tool/call     ← 却排在后面
+seq 14 tool/result
+```
+
+ACP 的 stream sink 与 `recordCliSubagentSession` 同时对同一 childId
+`sessionData.open(id, {mode:'write'})`，各自从同一个 `data.seq` 起算写事件。
+
+新增 `acquireChildLock(childId)`（`core/subagent-stream.mjs`）：按 childId 串行化
+「open → 写 → close」，sink 在 `close()`/`abort()` 释放。`subagent-session.mjs` 的追加
+路径也用同一把锁（动态 import 避免循环依赖）。
+
+### 端到端复验（真实 opencode CLI）
+
+```
+run1 : SUCCESS | records=1 catalog=1
+run2 : SUCCESS | records=1 (不新建)
+types : turn/start, step/start, descriptor, system, user, assistant, step/end, turn/end,
+        turn/start, step/start, user, assistant, step/end, turn/end
+seq contiguous: true   |  turns: [1,2]  |  map.turns: 2
+```
+
+### 测试
+822 tests / 800 pass / 0 fail / 22 skip（新增并发锁用例 2 条；修正 `background` 缺省断言）。
+
 ## [0.14.2] - 2026-12-19
 
 ### Fixed（0.14.1 之后自查补的两处）

@@ -546,7 +546,7 @@ export default function defineProvider(deps = {}) {
   }
   descriptor.continueToolLogic = async function (args, exec) {
     const a = args || {}
-    const mapped = { prompt: a.prompt, mode: a.mode, model: a.model, effort: a.effort, cwd: a.cwd, timeoutSec: a.timeoutSec, background: a.background === undefined ? true : a.background }
+    const mapped = { prompt: a.prompt, mode: a.mode, model: a.model, effort: a.effort, cwd: a.cwd, timeoutSec: a.timeoutSec, background: a.background === undefined ? false : a.background }
     const cid = a.conversationId || a.sessionId || null
     if (cid) {
       mapped.conversationId = cid

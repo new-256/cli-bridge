@@ -544,7 +544,7 @@ export default function defineProvider(deps = {}) {
       prompt: a.prompt, model: a.model, mode: a.mode, sandboxMode: a.sandboxMode,
       reasoningEffort: a.reasoningEffort, cwd: a.cwd, images: a.images,
       timeoutSec: a.timeoutSec,
-      background: a.background === undefined ? true : a.background
+      background: a.background === undefined ? false : a.background
     }
     if (a.sessionId) mapped.sessionId = String(a.sessionId)
     else if (a.latest) mapped.continueLatest = true

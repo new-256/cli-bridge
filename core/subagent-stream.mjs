@@ -23,6 +23,26 @@ import { randomUUID } from 'node:crypto'
 import { readSubagentMap, writeSubagentMap, cliSubagentLabel, CLI_SESSION_FORMAT_VERSION, SUBAGENT_DESCRIPTOR_VERSION, CLI_SUBAGENT_PROVIDER } from './subagent-session.mjs'
 
 /**
+ * 子会话写入互斥（0.14.3）。
+ *
+ * 实测事故：ACP 的 stream sink 与 recordCliSubagentSession 可能**同时**对同一个 childId
+ * 调 `sessionData.open(id, {mode:'write'})`，两次都从同一个 `data.seq` 起算写事件 →
+ * seq 交叉、turn/end 排到 tool/call 前面（a3095fd5 就是这样）。
+ * 这里按 childId 串行化「open → 写 → close」：后到者等前者写完再打开，能读到最新 seq。
+ */
+const writeLocks = new Map()
+
+/** 等到该 childId 上没有正在进行的写入，返回 release 函数。 */
+export function acquireChildLock(childId) {
+  const key = String(childId)
+  const prev = writeLocks.get(key) || Promise.resolve()
+  let release
+  const gate = new Promise((res) => { release = res })
+  writeLocks.set(key, prev.then(() => gate))
+  return prev.then(() => release)
+}
+
+/**
  * 开始一次流式 turn。返回 sink；结束时调用 sink.close() / sink.abort()。
  * 失败/服务不可用返回 null（调用方照常执行，不流式写）。
  * @param {object} ctx
@@ -51,8 +71,11 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     if (rec && rec.childId) {
       // 已有子会话 → 下一个 turn
       const turn = Number(rec.turns || 1) + 1
-      const data = await sessionData.open(rec.childId, { mode: 'write' })
+      const release = await acquireChildLock(rec.childId)
+      let data
+      try { data = await sessionData.open(rec.childId, { mode: 'write' }) } catch (e) { release(); throw e }
       const sink = makeSink(data, { turn, prompt })
+      sink._release = release
       // 补 descriptor（老记录）
       if (!rec.hasDescriptor) {
         const d = sink.rawEvent('subagent/descriptor', { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label: rec.label || cliSubagentLabel(providerId, prompt) })
@@ -85,8 +108,11 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     if (key) { map[key] = { childId, turns: 1, hasDescriptor: true, label }; writeSubagentMap(map) }
 
     // 新建：seed 已开了 turn 1；open 写句柄接着写（seq = data.seq 之后）
-    const writeData = await sessionData.open(childId, { mode: 'write' })
+    const release = await acquireChildLock(childId)
+    let writeData
+    try { writeData = await sessionData.open(childId, { mode: 'write' }) } catch (e) { release(); throw e }
     const sink = makeSink(writeData, { turn: 1, prompt: null, resumeSeed: true })
+    sink._release = release
     sink._meta = { key, childId, turn: 1, label }
     return sink
   } catch (e) { return null }
@@ -250,12 +276,14 @@ function makeSink(data, opts) {
           writeSubagentMap(m)
         }
       } catch (e) { /* ignore */ }
+      try { if (sink._release) { sink._release(); sink._release = null } } catch (e) { /* ignore */ }
     },
     async abort() {
       if (closed || !data) return
       closed = true
       try { await data.flush() } catch (e) { /* ignore */ }
       try { await data.close() } catch (e) { /* ignore */ }
+      try { if (sink._release) { sink._release(); sink._release = null } } catch (e) { /* ignore */ }
     },
     get writing() { return !closed },
     get childId() { return sink._meta ? sink._meta.childId : null },

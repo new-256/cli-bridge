@@ -27,6 +27,19 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+/**
+ * 按 childId 串行化子会话写入（与 core/subagent-stream.mjs 共用同一张锁表）。
+ * 动态 import：subagent-stream 会 import 本文件，静态引入会成环。
+ * 拿不到锁就返回 null —— 退化成不串行，不阻断写入。
+ */
+async function childLock(childId) {
+  try {
+    const m = await import('./subagent-stream.mjs')
+    if (m && typeof m.acquireChildLock === 'function') return await m.acquireChildLock(childId)
+  } catch (e) { /* ignore */ }
+  return null
+}
+
 /** DSH session 的格式版本（dsh-session types.ts: SESSION_FORMAT_VERSION = 4）。 */
 export const CLI_SESSION_FORMAT_VERSION = 4
 
@@ -229,7 +242,9 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
       // **不再 +1**，否则会和 sink 的计数叠成 3/4。
       if (streamTurn && streamTurn.completed) return rec.childId
       try {
-        const data = await sessionData.open(rec.childId, { mode: 'write' })
+        const release = await childLock(rec.childId)
+        let data
+        try { data = await sessionData.open(rec.childId, { mode: 'write' }) } catch (e) { if (release) release(); throw e }
         const turn = Number(rec.turns || 1) + 1
         const events = buildCliRunTurnEvents({ turn, seqStart: Number(data.seq || 0), createdAt: now, endedAt: now, prompt, response, providerId })
         // 0.13.0 及更早建的子会话缺 subagent/descriptor（会导致点开时
@@ -245,6 +260,7 @@ export async function recordCliSubagentSession(ctx, exec, args, res, info) {
         data.append(events)
         await data.flush()
         await data.close()
+        if (release) release()
         writeSubagentMap(Object.assign(map0, { [key]: Object.assign({}, rec, { turns: turn, hasDescriptor: true }) }))
         return rec.childId
       } catch (e) { /* 追加失败 → 退回到新建一条（不丢这次调用） */ }

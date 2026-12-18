@@ -479,14 +479,17 @@ test('runToolLogic：background 缺省 true，显式 false 才前台', async () 
   assert.equal(seen[1].background, false)
 })
 
-test('continueToolLogic：sessionId → sessionId；latest → continueLatest；background 缺省 true', async () => {
+test('continueToolLogic：sessionId → sessionId；latest → continueLatest；background 缺省 false（同步拿结果）', async () => {
   const seen = []
   const fake = { runner: { coreExecute: (a) => { seen.push(a); return a } } }
   await provider.continueToolLogic.call(fake, { prompt: 'p', sessionId: 'sid-9' })
   await provider.continueToolLogic.call(fake, { prompt: 'p', latest: true })
   await provider.continueToolLogic.call(fake, { prompt: 'p' })
   assert.equal(seen[0].sessionId, 'sid-9')
-  assert.equal(seen[0].background, true)
+  // 0.14.3：continue 默认同步。默认 true 会扔进后台 job，而后台 job 要求 owner 是活着的
+  // agent（jobs.start 的 owner: exec.agent），预设形态下直接 JOB_START_ERROR
+  // 「session "[object Object]" has no live agent」，且 background 结果本来就不会写子会话。
+  assert.equal(seen[0].background, false)
   assert.equal(seen[1].continueLatest, true)
   assert.equal(seen[1].sessionId, undefined, 'latest 不得伪造 sessionId')
   assert.equal(seen[2].continueLatest, undefined)

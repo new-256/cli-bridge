@@ -1318,7 +1318,7 @@ function defineProvider (deps = {}) {
     const mapped = {
       prompt: a.prompt, mode: a.mode, model: a.model, maxBudgetUsd: a.maxBudgetUsd,
       cwd: a.cwd, forkSession: a.forkSession, timeoutSec: a.timeoutSec,
-      background: a.background === undefined ? true : a.background
+      background: a.background === undefined ? false : a.background
     }
     const sid = a.sessionId || null
     if (sid) mapped.sessionId = sid
