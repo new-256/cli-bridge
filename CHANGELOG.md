@@ -9,6 +9,30 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.9] - 2026-12-19
+
+### Fixed（`session.append` 只写内存不持久化 → 流式子会话只剩骨架）
+
+用户会话 `session-3bf482ff-940b-4345-bd27-3e133876b24c`：一次 `opencode_run` 又产生
+2 条子会话：
+
+| 子会话 | 事件 | 内容 |
+| --- | --- | --- |
+| `25634ad7` | 6 条骨架 | 只有 descriptor + end-seed + permission… **没有 turn/user/assistant** |
+| `77fee6fc` | 14 条完整 | 有对话内容（UI 正常显示的那条） |
+
+**根因**：0.14.8 改用 `handle.agent.session.append()` 写事件，它走
+`Session.append` → `commit` → `this.data.append([event])`。但 `data.append`
+**只写内存**，必须 `data.flush()` 才能持久化到文件。我们没有 flush →
+事件丢失 → 流式子会话只剩 seed 骨架。
+
+**修法**：`event()` 里 `session.append` 之后调 `data.flush()`（以及退化路径
+`data.append` 之后也 flush）。这样事件既能触发 `session/event`（投影更新），
+又能持久化到文件。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip。
+
 ## [0.14.8] - 2026-12-19
 
 ### Fixed（执行中 UI 看不到过程消息 —— data.append 不触发投影更新）

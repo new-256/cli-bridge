@@ -135,13 +135,18 @@ function makeSink(data, opts) {
   const toolCalls = new Map()
 
   function event(type, payload, extra) {
-    // 0.14.8：优先用 Session.append（触发 session/event → 投影更新 → UI 可见）
+    // 0.14.8：优先用 Session.append（触发 session/event → 投影更新 → UI 可见）。
+    // 0.14.9：session.append 的 commit 只写内存（data.append([event])），
+    // 必须 flush() 才能持久化到文件 —— 否则事件丢失（实测 25634ad7 只剩骨架）。
     if (o.session && typeof o.session.append === 'function') {
       const appendOpts = extra && extra.surfaceOp ? { surfaceOp: extra.surfaceOp } : undefined
-      return o.session.append(type, payload, appendOpts)
+      const ev = o.session.append(type, payload, appendOpts)
+      try { data.flush() } catch (e) { /* ignore */ }
+      return ev
     }
     const ev = Object.assign({ type, seq: seq++, time: Date.now(), data: payload }, extra || {})
     data.append([ev])
+    try { data.flush() } catch (e) { /* ignore */ }
     return ev
   }
   /** 段落级写入：字符数够或间隔够就落一条 assistant/message（边跑边出字，又不至于碎片化）。 */
