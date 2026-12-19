@@ -81,7 +81,7 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
         const d = sink.rawEvent('subagent/descriptor', { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label: rec.label || cliSubagentLabel(providerId, prompt) })
         void d
       }
-      sink.begin()
+      await sink.begin()
       sink._meta = { key, childId: rec.childId, turn, label: rec.label || cliSubagentLabel(providerId, prompt) }
       return sink
     }
@@ -98,7 +98,7 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     // step/end + turn/end{kind:'interrupted'}（实测 a3095fd5 / bc974a3f 的 seq 9-10）。
     // 那些 closer 会把 turn 边界提前关掉，之后流式写的事件全落在它后面、乱序。
     // 所以 seed 只放 subagent/descriptor（openTurnClosers 见不到 turn/start → 无 closer）；
-    // turn 的头部（turn/start、step/start、user/message）由 sink.begin() 在 open 之后写。
+    // turn 的头部（turn/start、step/start、user/message）由 await sink.begin() 在 open 之后写。
     const seed = [
       { type: 'subagent/descriptor', data: { version: SUBAGENT_DESCRIPTOR_VERSION, mode: 'one-shot', provider: CLI_SUBAGENT_PROVIDER, label } }
     ]
@@ -118,7 +118,7 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     const sink = makeSink(writeData, { turn: 1, prompt, session: handle.agent.session, handle })
     sink._release = release
     sink._meta = { key, childId, turn: 1, label }
-    sink.begin()
+    await sink.begin()
     return sink
   } catch (e) { return null }
 }
@@ -134,33 +134,33 @@ function makeSink(data, opts) {
   let toolSeq = 0
   const toolCalls = new Map()
 
-  function event(type, payload, extra) {
+  async function event(type, payload, extra) {
     // 0.14.8：优先用 Session.append（触发 session/event → 投影更新 → UI 可见）。
-    // 0.14.9：session.append 的 commit 只写内存（data.append([event])），
-    // 必须 flush() 才能持久化到文件 —— 否则事件丢失（实测 25634ad7 只剩骨架）。
+    // 0.14.9：session.append 的 commit 只写内存，必须 flush() 才能持久化。
+    // 0.14.10：flush() 是异步的，必须 await，否则异步错误被吞掉（实测 dd9c8141 仍只剩骨架）。
     if (o.session && typeof o.session.append === 'function') {
       const appendOpts = extra && extra.surfaceOp ? { surfaceOp: extra.surfaceOp } : undefined
       const ev = o.session.append(type, payload, appendOpts)
-      try { data.flush() } catch (e) { /* ignore */ }
+      try { await data.flush() } catch (e) { /* ignore */ }
       return ev
     }
     const ev = Object.assign({ type, seq: seq++, time: Date.now(), data: payload }, extra || {})
     data.append([ev])
-    try { data.flush() } catch (e) { /* ignore */ }
+    try { await data.flush() } catch (e) { /* ignore */ }
     return ev
   }
   /** 段落级写入：字符数够或间隔够就落一条 assistant/message（边跑边出字，又不至于碎片化）。 */
-  function maybeFlush() {
+  async function maybeFlush() {
     if (!textBuf) return
     const now = Date.now()
-    if (textBuf.length >= 200 || now - lastFlush >= 800) flushText()
+    if (textBuf.length >= 200 || now - lastFlush >= 800) await flushText()
   }
-  function flushText() {
+  async function flushText() {
     if (!textBuf) { textBuf = ''; return }
     const text = textBuf
     textBuf = ''
     lastFlush = Date.now()
-    event('assistant/message', {
+    await event('assistant/message', {
       turn, step,
       message: {
         id: randomUUID(), role: 'assistant',
@@ -186,21 +186,21 @@ function makeSink(data, opts) {
       } catch (e) { /* ignore */ }
     },
     /** 已有子会话：写本 turn 的开头。 */
-    begin() {
-      event('turn/start', { turn })
-      event('step/start', { turn, step })
+    async begin() {
+      await event('turn/start', { turn })
+      await event('step/start', { turn, step })
       // 0.14.7：turn 1 补 system/message —— 它是 UI surface 投影的第 0 号节点
       // （对话容器根）。0.14.4 改 seed 时把它删了，子会话点开只有
       // 「一次性子智能体记录」提示、没有对话（实测 session-2b4317e1）。
       // 放在 turn 内部，与 core/subagent-session.mjs 的 buildCliRunSeed 一致。
       if (turn === 1) {
-        event('system/message', {
+        await event('system/message', {
           turn, step,
           message: { id: randomUUID(), role: 'system', content: [], source: { kind: 'system-prompt' } }
         }, { surfaceOp: 'append' })
       }
       if (o.prompt) {
-        event('user/message', {
+        await event('user/message', {
           id: randomUUID(), role: 'user',
           content: [{ type: 'text', text: String(o.prompt) }],
           source: { kind: 'user' }
@@ -287,9 +287,9 @@ function makeSink(data, opts) {
       if (closed || !data) return
       closed = true
       try {
-        flushText()
-        event('step/end', { turn, step })
-        event('turn/end', { turn, reason: reason || { kind: 'completed' } })
+        await flushText()
+        await event('step/end', { turn, step })
+        await event('turn/end', { turn, reason: reason || { kind: 'completed' } })
         if (sink._meta && sink._meta.label) {
           event('session/title', { title: sink._meta.label, messageSeqs: [], source: { kind: 'user' } })
         }

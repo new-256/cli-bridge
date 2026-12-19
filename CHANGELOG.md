@@ -9,6 +9,23 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.10] - 2026-12-19
+
+### Fixed（`data.flush()` 是异步的，没 await → 事件仍然丢失）
+
+用户会话 `session-ece2bc2e-cfe1-4947-9659-113d1618e5e2`：一次 `opencode_run` 仍产生
+2 条子会话，`dd9c8141`（流式）只有 6 条骨架，`sink.begin()` 写的事件没有落盘。
+
+**根因**：0.14.9 在 `event()` 里加了 `data.flush()`，但用的是
+`try { data.flush() } catch (e) {}` —— `flush()` 返回 **Promise**，`try/catch`
+只能捕获同步错误，异步 rejection 被静默吞掉。事件写了内存但没持久化。
+
+**修法**：`event()` 改 **`async`**，`await data.flush()`；`begin()`、`flushText()`、
+`maybeFlush()`、`close()` 也改异步并 `await` 调用链。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip。
+
 ## [0.14.9] - 2026-12-19
 
 ### Fixed（`session.append` 只写内存不持久化 → 流式子会话只剩骨架）
