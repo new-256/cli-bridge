@@ -105,7 +105,9 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     seed.forEach((e, i) => { e.seq = i; e.time = now })
     const data = await sessionData.create(header, { seed })
     const handle = await agentsSvc.createFromData(data, { mode: 'create', signal: new AbortController().signal })
-    try { await handle.dispose() } catch (e) { /* ignore */ }
+    // 0.14.8：不 dispose —— 用 handle.agent.session.append() 写事件，
+    // 它会触发 session/event → 投影更新 → UI 能看到（data.append 绕过了这条链路）。
+    // sink.close() 时才 dispose。
     session.append('subagent/catalog', { version: 1, childId, childCreatedAt: now, mode: 'one-shot', label })
     if (key) { map[key] = { childId, turns: 1, hasDescriptor: true, label }; writeSubagentMap(map) }
 
@@ -113,7 +115,7 @@ export async function startCliStreamTurn(ctx, exec, args, info) {
     const release = await acquireChildLock(childId)
     let writeData
     try { writeData = await sessionData.open(childId, { mode: 'write' }) } catch (e) { release(); throw e }
-    const sink = makeSink(writeData, { turn: 1, prompt })
+    const sink = makeSink(writeData, { turn: 1, prompt, session: handle.agent.session, handle })
     sink._release = release
     sink._meta = { key, childId, turn: 1, label }
     sink.begin()
@@ -133,6 +135,11 @@ function makeSink(data, opts) {
   const toolCalls = new Map()
 
   function event(type, payload, extra) {
+    // 0.14.8：优先用 Session.append（触发 session/event → 投影更新 → UI 可见）
+    if (o.session && typeof o.session.append === 'function') {
+      const appendOpts = extra && extra.surfaceOp ? { surfaceOp: extra.surfaceOp } : undefined
+      return o.session.append(type, payload, appendOpts)
+    }
     const ev = Object.assign({ type, seq: seq++, time: Date.now(), data: payload }, extra || {})
     data.append([ev])
     return ev
@@ -292,6 +299,7 @@ function makeSink(data, opts) {
           writeSubagentMap(m)
         }
       } catch (e) { /* ignore */ }
+      try { if (o.handle) await o.handle.dispose() } catch (e) { /* ignore */ }
       try { if (sink._release) { sink._release(); sink._release = null } } catch (e) { /* ignore */ }
     },
     async abort() {

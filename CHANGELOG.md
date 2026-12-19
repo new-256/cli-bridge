@@ -9,6 +9,37 @@ GitHub Release（`scripts/verify.mjs` 在 CI 与 prepack 双重锁一致）。
 > - CodeBuddy 线：[docs/history/codebuddy/CHANGELOG.md](docs/history/codebuddy/CHANGELOG.md)（终版 1.6.2）
 > - MiMo 线：[docs/history/mimo/CHANGELOG.md](docs/history/mimo/CHANGELOG.md)（终版 1.2.9）
 
+## [0.14.8] - 2026-12-19
+
+### Fixed（执行中 UI 看不到过程消息 —— data.append 不触发投影更新）
+
+用户会话 `session-28f67789-6fb5-4c47-9e64-a138567af111`：子会话 `cf64a3c8` 数据层
+完全正确（23 条事件、流式时间戳分散、`system/message` 在 turn 内、`turn/end: completed`），
+但 **UI 执行中打开子会话看不到任何消息**。
+
+**根因**：我们用 `sessionData.open().append()` 写事件，它只写存储文件，
+**不触发 `session/event`** → DSH 的投影缓存（`session-projection-cache`）看不到新事件
+→ UI 渲染空白。对比 `deced030`（UI 正常）：它的事件全在 **seed**（`create` 时一次写入），
+`agents.createFromData` 把 Session 放入 store 时投影缓存已建立。
+
+**修法**：改用 **`handle.agent.session.append(type, data, opts)`** 写事件。
+它走 `Session.append` → `commit` → `session/event` → 投影缓存更新 → UI 可见。
+
+`AgentHandle` 的结构是 `{ agent: Agent; dispose(): Promise<void> }`，
+`Agent` 有 `readonly session: Session`。`Session.append(type, data, opts)` 自动分配
+seq/time，`opts` 传 `{ surfaceOp: 'append' }`。
+
+- 新建分支：`agents.createFromData` 后**不 dispose**，把 `handle.agent.session` 传给 sink
+- `makeSink` 的 `event()` 优先用 `session.append`（无 session 时退化 `data.append`）
+- `sink.close()` 时才 `handle.dispose()`
+
+### 端到端验证
+流式时间戳分散（17s 写 tool/call、80s 写 assistant/message、间隔 200-900ms），
+`system/message` 在 turn 内、`session/title` 在最后 —— 与 `deced030`（UI 正常）对齐。
+
+### 测试
+824 tests / 802 pass / 0 fail / 22 skip（桩的 `agents.createFromData` 补 `.agent.session`）。
+
 ## [0.14.7] - 2026-12-19
 
 ### Fixed（子会话点开只有「一次性子智能体记录」提示、没有对话内容）

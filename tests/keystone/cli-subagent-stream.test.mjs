@@ -35,7 +35,26 @@ function mkHost() {
       eventAt: (i) => rec.events[i]
     }
   }
-  const agents = { async createFromData() { return { dispose: async () => {} } } }
+  const agents = {
+    async createFromData() {
+      return {
+        agent: {
+          id: 'stub-agent',
+          session: {
+            id: 'stub-session',
+            // Session.append(type, data, opts) — 写到最后创建的记录（桩简化）
+            append(type, data, opts) {
+              const rec = records[records.length - 1]
+              if (rec) {
+                rec.events.push({ type, data, seq: rec.seq++, time: Date.now(), surfaceOp: opts && opts.surfaceOp })
+              }
+            }
+          }
+        },
+        dispose: async () => {}
+      }
+    }
+  }
   const ctx = {
     get(k) {
       if (k === 'sessionData') return sessionData
@@ -197,7 +216,7 @@ test('新子会话 seed 不再带 turn/start（避免 openWrite 的 interrupted 
   assert.equal(block.includes('turn/start'), false, 'seed must not start an open turn')
   assert.equal(block.includes('subagent/descriptor'), true, 'seed still carries the descriptor')
   assert.match(s, /sink\.begin\(\)/, 'turn head is written by sink.begin() after open')
-  assert.match(s, /const sink = makeSink\(writeData, \{ turn: 1, prompt \}\)/, 'begin gets the prompt')
+  assert.match(s, /const sink = makeSink\(writeData, \{ turn: 1, prompt, session: handle\.agent\.session, handle \}\)/, 'session passed to makeSink')
 })
 
 test('streamBound 声明在 createRunner 作用域（不在 coreExecute 里，否则 record 引用会 ReferenceError）', async () => {
